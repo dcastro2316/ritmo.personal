@@ -1,0 +1,17 @@
+{
+  "name": "ritmo-personal",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "convite": "node scripts/convite.mjs",
+    "test": "node --test",
+    "recuperar": "node scripts/recuperar.mjs"
+  },
+  "dependencies": {
+    "nodemailer": "10.6.3"
+  }
+}

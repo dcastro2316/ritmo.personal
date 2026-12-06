@@ -1,0 +1,26 @@
+{
+  "id": "./",
+  "name": "Ritmo Personal · Treino em casa",
+  "short_name": "Ritmo",
+  "lang": "pt-BR",
+  "description": "Treino guiado, alimentação e histórico de evolução.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#141612",
+  "theme_color": "#111310",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
