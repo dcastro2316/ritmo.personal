@@ -85,7 +85,7 @@ test('convites, painel administrativo, isolamento de perfis, login e recuperaç�
   assert.equal(resultB.profile, null);
   assert.notEqual(resultA.account, resultB.account);
   assert.equal((await setProfile(secondCookie, bruno)).status, 200);
-  assert.deepEqual((await (await getProfile(secondCookie)).json()).profile, bruno);
+  assert.deepEqual((await (await getProfile(secondCookie)).json()).profile, { ...bruno, cardio: ['bike'] });
 
   assert.equal((await submit('/sair', {}, { Origin: origin, Cookie: firstCookie })).status, 303);
   assert.equal((await getProfile(firstCookie)).status, 401);
@@ -180,5 +180,65 @@ test('convites, painel administrativo, isolamento de perfis, login e recuperaç�
   assert.equal((await setProfile(secondCookie, { ...lose, lossKg: '45' })).status, 422);
   assert.equal((await setProfile(secondCookie, lose)).status, 200);
   assert.deepEqual((await (await getProfile(secondCookie)).json()).profile,
-    { ...lose, heightCm: 175, initialWeightKg: 90.5, lossKg: 7.5 });
+    { ...lose, cardio: ['bike'], heightCm: 175, initialWeightKg: 90.5, lossKg: 7.5 });
+
+  const headers = loginPage.headers;
+  assert.equal(headers.get('cross-origin-opener-policy'), 'same-origin');
+  assert.match(headers.get('permissions-policy'), /camera=\(\)/);
+  const etag = avatarResponse.headers.get('etag');
+  assert.match(etag, /^"[\w-]+"$/);
+  assert.equal((await request('/ritmo-avatares.js', { headers: { 'If-None-Match': etag } })).status, 304);
+  assert.equal((await request('/auth.js')).status, 200);
+
+  // Cadastro: confirmação diferente é recusada
+  const carla = invite('carla@example.test');
+  assert.equal((await submit('/convite', { token: carla.searchParams.get('token'), password, confirmation: 'outra-coisa-qualquer' })).status, 422);
+  const carlaSignup = await submit('/convite', { token: carla.searchParams.get('token'), password, confirmation: password });
+  assert.equal(carlaSignup.status, 303);
+  let carlaCookie = fromSetCookie(carlaSignup);
+  const carlaOther = fromSetCookie(await submit('/entrar', { email: 'carla@example.test', password }));
+  const api = (path, cookie, body, requestOrigin = origin) => request(path, {
+    method: 'POST', headers: { Cookie: cookie, Origin: requestOrigin, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+
+  // Encerrar os outros aparelhos mantém a sessão atual
+  assert.equal((await api('/api/sessoes/encerrar', carlaCookie, {}, 'https://outro.example')).status, 403);
+  assert.equal((await (await api('/api/sessoes/encerrar', carlaCookie, {})).json()).ended, 1);
+  assert.equal((await getProfile(carlaOther)).status, 401);
+  assert.equal((await getProfile(carlaCookie)).status, 200);
+
+  // Trocar a senha exige a senha atual, confirma a nova e renova a sessão
+  const changed = 'senha-nova-da-carla';
+  assert.equal((await api('/api/senha', carlaCookie, { current: 'errada', password: changed, confirmation: changed })).status, 403);
+  assert.equal((await api('/api/senha', carlaCookie, { current: password, password: changed, confirmation: 'diferente' })).status, 422);
+  const passwordChange = await api('/api/senha', carlaCookie, { current: password, password: changed, confirmation: changed });
+  assert.equal(passwordChange.status, 200);
+  assert.equal((await getProfile(carlaCookie)).status, 401);
+  carlaCookie = fromSetCookie(passwordChange);
+  assert.equal((await getProfile(carlaCookie)).status, 200);
+  assert.equal((await submit('/entrar', { email: 'carla@example.test', password })).status, 401);
+
+  // Excluir a conta apaga usuário, perfil e sessões; o administrador não se exclui pelo app
+  assert.equal((await setProfile(carlaCookie, { ...ana, name: 'Carla' })).status, 200);
+  assert.equal((await api('/api/conta/excluir', carlaCookie, { password })).status, 403);
+  assert.equal((await api('/api/conta/excluir', adminCookie, { password })).status, 409);
+  assert.equal((await api('/api/conta/excluir', carlaCookie, { password: changed })).status, 200);
+  assert.equal((await getProfile(carlaCookie)).status, 401);
+  assert.equal((await submit('/entrar', { email: 'carla@example.test', password: changed })).status, 401);
+  const check = openDatabase(data);
+  try {
+    assert.equal(check.prepare("SELECT COUNT(*) AS n FROM users WHERE email = 'carla@example.test'").get().n, 0);
+    assert.equal(check.prepare('SELECT COUNT(*) AS n FROM profiles WHERE preferences LIKE ?').get('%Carla%').n, 0);
+  } finally { check.close(); }
+  assert.match(await (await request('/?conta=excluida')).text(), /foram excluídos/);
+
+  // Tentativas erradas bloqueiam o par e-mail + endereço, não a conta para todos
+  for (let i = 0; i < 12; i++) await submit('/entrar', { email: 'bruno@example.test', password: 'errada-' + i });
+  assert.equal((await submit('/entrar', { email: 'bruno@example.test', password })).status, 429);
+  const db2 = openDatabase(data);
+  try {
+    const scopes = db2.prepare("SELECT scope, hits FROM attempts WHERE scope LIKE 'login-%'").all();
+    assert.ok(scopes.some(row => row.scope.startsWith('login-pair:') && row.hits >= 12));
+    assert.ok(scopes.some(row => row.scope.startsWith('login-email:') && row.hits < 120));
+  } finally { db2.close(); }
 });

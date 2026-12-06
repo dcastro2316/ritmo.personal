@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
-import { randomBytes, randomUUID, scrypt as derive, timingSafeEqual } from 'node:crypto';
-import { createReadStream, statSync } from 'node:fs';
+import { createHash, randomBytes, randomUUID, scrypt as derive, timingSafeEqual } from 'node:crypto';
+import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -27,6 +27,7 @@ const sendRecoveryMail = await createRecoveryMailer(process.env);
 const app = await readFile(new URL('../app/index.html', import.meta.url), 'utf8');
 const assets = new Map([
   ['admin.js', 'text/javascript; charset=utf-8'],
+  ['auth.js', 'text/javascript; charset=utf-8'],
   ['personalizacao.js', 'text/javascript; charset=utf-8'],
   ['ritmo-avatares.js', 'text/javascript; charset=utf-8'],
   ['ritmo-avatares.LICENSE.txt', 'text/plain; charset=utf-8'],
@@ -39,6 +40,11 @@ const assets = new Map([
   ['icon-512.png', 'image/png'],
   ['manifest.webmanifest', 'application/manifest+json'],
 ]);
+
+// Static files get a content hash as ETag, so browsers revalidate with a 304 instead of downloading again.
+const assetPath = asset => fileURLToPath(new URL('../app/' + asset, import.meta.url));
+const etags = new Map([...assets.keys()].map(asset =>
+  [asset, '"' + createHash('sha256').update(readFileSync(assetPath(asset))).digest('base64url').slice(0, 27) + '"']));
 
 const cookie = (token, age) =>
   cookieName + '=' + token + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + age + (secure ? '; Secure' : '');
@@ -156,7 +162,8 @@ async function handleAuth(req, res, path) {
   if (path === '/entrar') {
     const email = emailAddress(fields.get('email'));
     if (!email || !password || password.length > 128) return write(res, 401, loginPage('E-mail ou senha inválidos.'));
-    if (!allowed('login-email:' + hashToken(email), 12)) {
+    const emailScope = 'login-email:' + hashToken(email), pairScope = 'login-pair:' + hashToken(email + '|' + ip);
+    if (!allowed(pairScope, 12) || !allowed(emailScope, 120)) {
       res.setHeader('Retry-After', '900');
       return write(res, 429, loginPage('Muitas tentativas. Tente de novo em alguns minutos.'));
     }
@@ -166,7 +173,7 @@ async function handleAuth(req, res, path) {
       return write(res, 401, loginPage('E-mail ou senha inválidos.'));
     }
     if (!beginSession(res, user.id, user.password)) return write(res, 401, loginPage('E-mail ou senha inválidos.'));
-    db.prepare('DELETE FROM attempts WHERE scope = ?').run('login-email:' + hashToken(email));
+    db.prepare('DELETE FROM attempts WHERE scope = ?').run(pairScope);
     const old = sessionToken(req);
     if (isToken(old)) db.prepare('DELETE FROM sessions WHERE token = ?').run(hashToken(old));
     return redirect(res, '/');
@@ -178,6 +185,9 @@ async function handleAuth(req, res, path) {
     const email = emailAddress(fields.get('email'));
     if (!email || password.length < 12 || password.length > 128) {
       return write(res, 422, adminSetupPage(setupToken, 'Informe um e-mail válido e uma senha de 12 a 128 caracteres.'));
+    }
+    if (fields.has('confirmation') && fields.get('confirmation') !== password) {
+      return write(res, 422, adminSetupPage(setupToken, 'A senha e a confirmação são diferentes.'));
     }
     const id = randomUUID();
     const result = createAdmin(db, { token: setupToken, id, email, password: await passwordRecord(password) });
@@ -192,6 +202,9 @@ async function handleAuth(req, res, path) {
   if (!invite) return write(res, 410, invitePage());
   if (password.length < 12 || password.length > 128) {
     return write(res, 422, invitePage(token, invite.email, 'A senha deve ter de 12 a 128 caracteres.'));
+  }
+  if (fields.has('confirmation') && fields.get('confirmation') !== password) {
+    return write(res, 422, invitePage(token, invite.email, 'A senha e a confirmação são diferentes.'));
   }
   const claimedEmail = invite.email || emailAddress(fields.get('email'));
   if (!claimedEmail) return write(res, 422, invitePage(token, invite.email, 'Informe um e-mail válido.'));
@@ -276,10 +289,88 @@ async function perfil(req, res, user) {
   return json(res, 200, { profile });
 }
 
+async function readJson(req, res) {
+  if (req.headers['content-type']?.split(';')[0] !== 'application/json') {
+    json(res, 415, { error: 'Envie os dados em JSON.' });
+    return null;
+  }
+  const body = await readBody(req);
+  if (body === null) {
+    json(res, 413, { error: 'Dados acima do limite.' });
+    return null;
+  }
+  try {
+    const value = JSON.parse(body);
+    if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+  } catch {}
+  json(res, 400, { error: 'Dados inválidos.' });
+  return null;
+}
+
+async function checkPassword(userId, password) {
+  const row = db.prepare('SELECT password FROM users WHERE id = ?').get(userId);
+  if (!row || typeof password !== 'string' || !password || password.length > 128) return null;
+  const [salt, expected] = row.password.split(':');
+  return timingSafeEqual(await passwordHash(password, salt), Buffer.from(expected, 'hex')) ? row.password : null;
+}
+
+async function account(req, res, user, path) {
+  if (!user) return json(res, 401, { error: 'Entre para continuar.' });
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    return json(res, 405, { error: 'Método indisponível.' });
+  }
+  const token = hashToken(sessionToken(req));
+  if (path === '/api/sessoes/encerrar') {
+    const { changes } = db.prepare('DELETE FROM sessions WHERE user_id = ? AND token <> ?').run(user.id, token);
+    return json(res, 200, { ended: changes });
+  }
+  if (!allowed('account:' + user.id, 10)) {
+    res.setHeader('Retry-After', '900');
+    return json(res, 429, { error: 'Muitas tentativas. Tente de novo em alguns minutos.' });
+  }
+  const input = await readJson(req, res);
+  if (!input) return;
+  const current = await checkPassword(user.id, path === '/api/senha' ? input.current : input.password);
+  if (!current) return json(res, 403, { error: path === '/api/senha' ? 'A senha atual está incorreta.' : 'Senha incorreta.' });
+
+  if (path === '/api/senha') {
+    const { password, confirmation } = input;
+    if (typeof password !== 'string' || password.length < 12 || password.length > 128 || password !== confirmation) {
+      return json(res, 422, { error: 'Use de 12 a 128 caracteres e repita a mesma senha na confirmação.' });
+    }
+    const record = await passwordRecord(password);
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const updated = db.prepare('UPDATE users SET password = ? WHERE id = ? AND password = ?').run(record, user.id, current);
+      if (!updated.changes) {
+        db.exec('ROLLBACK');
+        return json(res, 409, { error: 'A senha mudou em outro aparelho. Entre de novo.' });
+      }
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
+      db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(user.id);
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+    beginSession(res, user.id, record);
+    return json(res, 200, { ok: true });
+  }
+
+  if (isAdmin(db, user.id)) return json(res, 409, { error: 'A conta de administração não pode ser excluída pelo app.' });
+  db.prepare('DELETE FROM users WHERE id = ? AND password = ?').run(user.id, current);
+  res.setHeader('Set-Cookie', cookie('', 0));
+  return json(res, 200, { ok: true });
+}
+
 const server = createServer({ requestTimeout: 20_000, headersTimeout: 10_000 }, async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store');
   res.setHeader('Referrer-Policy', 'strict-origin');
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()');
+  if (secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
   const nonce = randomBytes(16).toString('base64');
   // O GLTFLoader lê texturas internas por URLs blob: em navegadores com ImageBitmap.
   res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'nonce-" + nonce +
@@ -293,8 +384,12 @@ const server = createServer({ requestTimeout: 20_000, headersTimeout: 10_000 }, 
 
     const asset = url.pathname.slice(1);
     if (get && assets.has(asset)) {
-      const file = fileURLToPath(new URL('../app/' + asset, import.meta.url));
-      res.writeHead(200, { 'Content-Type': assets.get(asset), 'Content-Length': statSync(file).size, 'Cache-Control': 'public, max-age=300' });
+      const file = assetPath(asset);
+      const etag = etags.get(asset);
+      if (req.headers['if-none-match'] === etag) {
+        return res.writeHead(304, { ETag: etag, 'Cache-Control': 'public, max-age=300' }).end();
+      }
+      res.writeHead(200, { 'Content-Type': assets.get(asset), 'Content-Length': statSync(file).size, 'Cache-Control': 'public, max-age=300', ETag: etag });
       if (req.method === 'HEAD') return res.end();
       const stream = createReadStream(file);
       stream.on('error', () => res.destroy());
@@ -304,7 +399,8 @@ const server = createServer({ requestTimeout: 20_000, headersTimeout: 10_000 }, 
     const token = sessionToken(req);
     const user = isToken(token) ? emailForSession(db, token) : null;
     if (get && (url.pathname === '/' || url.pathname === '/index.html')) {
-      return write(res, 200, user ? app.replaceAll('%%RITMO_NONCE%%', nonce) : loginPage('', url.searchParams.get('senha') === 'atualizada'));
+      const notice = url.searchParams.get('senha') === 'atualizada' ? 'senha' : url.searchParams.get('conta') === 'excluida' ? 'conta' : '';
+      return write(res, 200, user ? app.replaceAll('%%RITMO_NONCE%%', nonce) : loginPage('', notice));
     }
     if (get && url.pathname === '/convite') {
       const inviteToken = url.searchParams.get('token');
@@ -337,6 +433,7 @@ const server = createServer({ requestTimeout: 20_000, headersTimeout: 10_000 }, 
       return redirect(res, '/');
     }
     if (url.pathname === '/api/perfil') return await perfil(req, res, user);
+    if (['/api/senha', '/api/sessoes/encerrar', '/api/conta/excluir'].includes(url.pathname)) return await account(req, res, user, url.pathname);
     return write(res, 404, 'Página não encontrada.', 'text/plain; charset=utf-8');
   } catch (error) {
     console.error('Falha no servidor do Ritmo.', error.code ?? error.name);

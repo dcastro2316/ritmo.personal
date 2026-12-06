@@ -33,6 +33,7 @@ button{justify-self:start;min-height:2.85rem;padding:.65rem 1rem;background:#caf
 a{color:#caff69}
 .note{font-size:.9rem}
 .error{color:#ffdacc}
+.reveal{justify-self:start;min-height:2.75rem;background:transparent;color:#caff69;border:1px solid #65755c;font-weight:650}
 </style></head>
 <body><main><section aria-labelledby="title"><strong class="brand">ritmo<span>.</span> personal</strong>${content}</section></main></body>
 </html>`;
@@ -42,19 +43,27 @@ function errorText(error) {
   return error ? '<p role="alert" class="error">' + escapeHtml(error) + '</p>' : '';
 }
 
-export function loginPage(error = '', passwordChanged = false) {
+const passwordFields = (label = 'Senha') => `
+<label>${label}<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+<label>Repita a senha<input name="confirmation" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+<button type="button" class="reveal" data-reveal aria-pressed="false">Mostrar senha</button>`;
+const authScript = '<script type="module" src="/auth.js"></script>';
+
+export function loginPage(error = '', notice = '') {
   return shell('Entrar', `
 <h1 id="title">Treino e alimentação no seu ritmo</h1>
 <p>Entre para acessar o seu perfil, seus treinos e as ideias de refeições da semana.</p>
 ${errorText(error)}
-${passwordChanged ? '<p role="status">Senha atualizada. Entre com a nova senha.</p>' : ''}
+${notice === 'senha' || notice === true ? '<p role="status">Senha atualizada. Entre com a nova senha.</p>' : ''}
+${notice === 'conta' ? '<p role="status">Sua conta e os dados do perfil foram excluídos.</p>' : ''}
 <form method="post" action="/entrar">
 <label>E-mail<input name="email" type="email" autocomplete="username" maxlength="254" required></label>
 <label>Senha<input name="password" type="password" autocomplete="current-password" maxlength="128" required></label>
+<button type="button" class="reveal" data-reveal aria-pressed="false">Mostrar senha</button>
 <button type="submit">Entrar</button>
 </form>
 <p><a href="/recuperar-senha">Esqueci minha senha</a></p>
-<p class="note">O cadastro está disponível por convite. Para começar, abra o link que recebeu.</p>`);
+<p class="note">O cadastro está disponível por convite. Para começar, abra o link que recebeu.</p>${authScript}`);
 }
 
 
@@ -70,11 +79,12 @@ ${email ? '<p>Convite para <strong>' + escapeHtml(email) + '</strong>.</p>' : '<
 ${errorText(error)}
 <form method="post" action="/convite">
 <input name="token" type="hidden" value="${escapeHtml(token)}">
-${email ? '' : '<label>E-mail<input name="email" type="email" autocomplete="username" maxlength="254" required></label>'}
-<label>Senha<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+${email ? '<input name="username" type="email" autocomplete="username" value="' + escapeHtml(email) + '" hidden readonly>'
+    : '<label>E-mail<input name="email" type="email" autocomplete="username" maxlength="254" required></label>'}
+${passwordFields()}
 <button type="submit">Criar conta</button>
 </form>
-<a href="/">Já tenho conta</a>`);
+<a href="/">Já tenho conta</a>${authScript}`);
 }
 
 export function adminSetupPage(token, error = '') {
@@ -86,9 +96,9 @@ ${errorText(error)}
 <form method="post" action="/admin/configurar">
 <input name="token" type="hidden" value="${escapeHtml(token)}">
 <label>E-mail<input name="email" type="email" autocomplete="username" maxlength="254" required></label>
-<label>Senha<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+${passwordFields()}
 <button type="submit">Criar conta de administrador</button>
-</form>`);
+</form>${authScript}`);
 }
 
 export function adminPage({ link = '', error = '' } = {}) {
@@ -134,7 +144,8 @@ ${errorText(error)}
 <input name="token" type="hidden" value="${escapeHtml(token)}">
 <label>Nova senha<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
 <label>Confirme a nova senha<input name="confirmation" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+<button type="button" class="reveal" data-reveal aria-pressed="false">Mostrar senha</button>
 <button type="submit">Salvar nova senha</button>
 </form>
-<a href="/">Voltar para entrar</a>`);
+<a href="/">Voltar para entrar</a>${authScript}`);
 }
