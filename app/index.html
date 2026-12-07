@@ -416,6 +416,12 @@ try {
 
 if (account) {
 let profile = account.profile;
+// Presença: com o app visível, avisa o servidor a cada 30 s (alimenta o "usando agora" do painel do administrador).
+const presence = () => {
+  if (document.visibilityState === 'visible') fetch('/api/presenca', { method: 'POST', keepalive: true }).catch(() => {});
+};
+setInterval(presence, 30_000);
+document.addEventListener('visibilitychange', presence);
 const dayNames = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
 const shortDays = ['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB', 'DOM'];
 const exercise = {
@@ -4839,7 +4845,7 @@ function accountPanel() {
   return '<div class="panel padding spaced profile-area"><h2>Conta e privacidade</h2>'+
     '<p class="muted">Na conta ficam o e-mail, a senha protegida, as preferências e as medidas do perfil. O diário, as medidas de acompanhamento e o histórico de sessões ficam só neste navegador. Exporte uma cópia no Histórico.</p>'+
     '<p class="muted">Peso, altura, cintura e idade são dados pessoais de saúde. Eles servem apenas para montar o seu plano e não são compartilhados com terceiros. Você pode corrigi-los aqui ou apagá-los excluindo a conta.</p>'+
-    (account.admin?'<p class="actions"><a class="secondary" href="/admin">Painel de convites</a></p>':'')+
+    (account.admin?'<p class="actions"><a class="secondary" href="/admin">Painel do administrador</a></p>':'')+
     '<details class="account-box"><summary>Alterar senha</summary><form id="password-form" class="profile-form">'+
       passwordField('current','Senha atual','current-password')+passwordField('password','Nova senha','new-password')+passwordField('confirmation','Repita a nova senha','new-password')+
       '<p class="muted">Use de 12 a 128 caracteres. Ao salvar, os outros aparelhos saem da conta.</p><div class="actions"><button class="secondary" type="submit">Salvar nova senha</button></div><p class="profile-error" role="alert" hidden></p></form></details>'+

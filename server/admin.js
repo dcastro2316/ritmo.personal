@@ -40,7 +40,7 @@ export function createAdmin(db, { token, id, email, password }, now = Date.now()
       db.exec('ROLLBACK');
       return 'email_taken';
     }
-    db.prepare('INSERT INTO users VALUES (?, ?, ?)').run(id, email, password);
+    db.prepare('INSERT INTO users (id, email, password, created) VALUES (?, ?, ?, ?)').run(id, email, password, now);
     db.prepare('INSERT INTO admins VALUES (?)').run(id);
     db.exec('COMMIT');
     return 'created';

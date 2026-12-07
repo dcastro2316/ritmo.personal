@@ -28,9 +28,17 @@ Para criar a primeira conta de administrador, gere um link de ativação reserva
 docker compose exec app node scripts/admin.mjs
 ~~~
 
-O link de ativação é de uso único e vale por uma hora. Abra-o para escolher o e-mail e a senha da conta administrativa. Depois, entre pelo aplicativo e abra **Meu perfil → Painel de convites**. No painel, clique em **Gerar convite** e **Copiar link**. Se quiser vincular o convite a um e-mail, preencha o campo antes de gerar.
+O link de ativação é de uso único e vale por uma hora. Abra-o para escolher o e-mail e a senha da conta administrativa. Depois, entre pelo aplicativo e abra **Meu perfil → Painel do administrador**. Na seção **Convites**, clique em **Gerar convite** e **Copiar link**. Se quiser vincular o convite a um e-mail, preencha o campo antes de gerar.
 
 Para enviar o convite por e-mail, preencha o e-mail e clique em **Gerar e enviar por e-mail**. O convite fica vinculado a esse endereço, chega com o link de uso único e as respostas vão para o e-mail do administrador. O botão só funciona com o SMTP configurado (veja **Recuperar uma senha**). Sem SMTP, ele aparece desativado. Se o envio falhar, o link continua válido e aparece no painel para ser copiado. Cada endereço recebe no máximo 3 envios a cada 15 minutos.
+
+### Painel do administrador
+
+O topo do painel (`/admin`) mostra quantos participantes estão cadastrados, quantos usaram o app no período escolhido (hoje, 7, 30 ou 90 dias, ou datas livres) e quantos estão usando agora. As contas de administração aparecem na tabela, mas não entram nesses números.
+
+- **Usou o app:** a pessoa abriu o app com a sessão ativa naquele dia (horário de Brasília). O registro de uso começa na versão que trouxe o painel, então os períodos anteriores aparecem vazios.
+- **Usando agora:** com o app aberto e visível, o navegador avisa o servidor a cada 30 segundos. Conta quem avisou no último 1,5 minuto.
+- **Tabela de usuários:** mostra os dados do cadastro e do perfil, a situação da triagem de saúde (sem as respostas individuais), o último acesso, os dias de uso e as sessões abertas. Dá para buscar por nome ou e-mail, ordenar clicando no título da coluna e baixar a planilha em CSV. Contas criadas antes do painel aparecem com o cadastro como "Antes do registro". Senhas e tokens nunca saem do servidor.
 
 Gere um link por participante e compartilhe em mensagem privada. O convite vale por 72 horas e pode ser usado uma vez. Com o e-mail em branco, a pessoa informa o endereço no cadastro. O comando **node scripts/convite.mjs --email pessoa@exemplo.com** continua disponível para uso no terminal.
 

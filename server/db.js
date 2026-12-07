@@ -47,7 +47,17 @@ export function openDatabase(directory = process.env.DATA_DIR || './data') {
     CREATE TABLE IF NOT EXISTS attempts (
       scope TEXT PRIMARY KEY, hits INTEGER NOT NULL, expires INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS activity (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      day TEXT NOT NULL,
+      PRIMARY KEY (user_id, day)
+    ) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS activity_day ON activity(day);
   `);
+  // Contas criadas antes desta coluna ficam sem data de cadastro (NULL).
+  const columns = new Set(db.prepare('PRAGMA table_info(users)').all().map(column => column.name));
+  if (!columns.has('created')) db.exec('ALTER TABLE users ADD COLUMN created INTEGER');
+  if (!columns.has('last_seen')) db.exec('ALTER TABLE users ADD COLUMN last_seen INTEGER');
   return db;
 }
 

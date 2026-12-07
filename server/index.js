@@ -8,6 +8,7 @@ import { measurementsFor, normalizeProfile, screeningFor } from '../app/personal
 import { emailAddress, emailForSession, hashToken, openDatabase } from './db.js';
 import { adminPage, adminSetupPage, invitePage, loginPage, recoveryPage, resetPage } from './pages.js';
 import { createAdmin, createInvitation, hasAdminSetup, isAdmin } from './admin.js';
+import { dashboard, periodFor, touchActivity } from './painel.js';
 import { canResetPassword, createRecoveryMailer, isToken, resetPassword, sendPasswordReset } from './recovery.js';
 
 process.umask(0o077);
@@ -222,7 +223,7 @@ async function handleAuth(req, res, path) {
       db.exec('ROLLBACK');
       return write(res, 409, invitePage(token, invite.email, 'Já existe uma conta com esse e-mail. Use a opção de entrar.'));
     }
-    db.prepare('INSERT INTO users VALUES (?, ?, ?)').run(id, claimedEmail, record);
+    db.prepare('INSERT INTO users (id, email, password, created) VALUES (?, ?, ?, ?)').run(id, claimedEmail, record, Date.now());
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
@@ -413,6 +414,7 @@ const server = createServer({ requestTimeout: 20_000, headersTimeout: 10_000 }, 
 
     const token = sessionToken(req);
     const user = isToken(token) ? emailForSession(db, token) : null;
+    if (user) touchActivity(db, user.id);
     if (get && (url.pathname === '/' || url.pathname === '/index.html')) {
       const notice = url.searchParams.get('senha') === 'atualizada' ? 'senha' : url.searchParams.get('conta') === 'excluida' ? 'conta' : '';
       return write(res, 200, user ? app.replaceAll('%%RITMO_NONCE%%', nonce) : loginPage('', notice));
@@ -437,6 +439,15 @@ const server = createServer({ requestTimeout: 20_000, headersTimeout: 10_000 }, 
       return isAdmin(db, user?.id)
         ? write(res, 200, adminPage({ mailEnabled: Boolean(sendRecoveryMail) }))
         : write(res, 403, loginPage('Entre com a conta de administrador para gerenciar os convites.'));
+    }
+    if (get && url.pathname === '/admin/api/painel') {
+      if (!isAdmin(db, user?.id)) return json(res, 403, { error: 'Entre com a conta de administrador para ver o painel.' });
+      const period = periodFor(url.searchParams.get('de'), url.searchParams.get('ate'));
+      return period.error ? json(res, 422, period) : json(res, 200, dashboard(db, period));
+    }
+    if (req.method === 'POST' && url.pathname === '/api/presenca') {
+      // O registro de atividade já foi feito acima; este endpoint só mantém o "usando agora" em dia.
+      return user ? res.writeHead(204).end() : json(res, 401, { error: 'Entre para continuar.' });
     }
     if (req.method === 'POST' && url.pathname === '/admin/convites') return await adminInvite(req, res, user);
     if (req.method === 'POST' && ['/convite', '/entrar', '/recuperar-senha', '/redefinir-senha', '/admin/configurar'].includes(url.pathname)) {

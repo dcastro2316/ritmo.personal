@@ -178,6 +178,28 @@ test('convites, painel administrativo, isolamento de perfis, login e recuperaç�
   const bound = await submit('/admin/convites', {email:'alguem@example.test'}, adminHeaders);
   assert.equal(bound.status, 201);
   assert.match(await (await request((await bound.json()).link)).text(), /alguem@example.test/);
+  // Painel: só a administração lê; os números não contam contas de administração.
+  assert.match(adminHtml, /Painel do Ritmo/);
+  assert.equal((await request('/admin/api/painel', { headers: { Cookie: secondCookie } })).status, 403);
+  assert.equal((await request('/admin/api/painel?de=2026-02-30&ate=2026-03-01', { headers: { Cookie: adminCookie } })).status, 422);
+  assert.equal((await request('/admin/api/painel?de=2026-03-02&ate=2026-03-01', { headers: { Cookie: adminCookie } })).status, 422);
+  const panelResponse = await request('/admin/api/painel', { headers: { Cookie: adminCookie } });
+  assert.equal(panelResponse.status, 200);
+  const panel = await panelResponse.json();
+  assert.equal(panel.totals.registered, 3);
+  assert.equal(panel.totals.newInPeriod, 3);
+  assert.ok(panel.totals.activeInPeriod >= 2);
+  assert.ok(panel.totals.online >= 2);
+  const panelBruno = panel.users.find(user => user.email === 'bruno@example.test');
+  assert.equal(panelBruno.name, 'Bruno');
+  assert.equal(panelBruno.cardio, 'Bicicleta ergométrica');
+  assert.equal(panelBruno.periodDays, 1);
+  assert.ok(!('password' in panelBruno) && !('id' in panelBruno));
+  assert.equal(panel.users.find(user => user.email === 'gestor@example.test').admin, true);
+  assert.equal((await request('/api/presenca', { method: 'POST', headers: { Origin: origin } })).status, 401);
+  assert.equal((await request('/api/presenca', { method: 'POST', headers: { Origin: origin, Cookie: secondCookie } })).status, 204);
+  assert.equal((await request('/api/presenca', { method: 'POST', headers: { Origin: 'https://outro.example', Cookie: secondCookie } })).status, 403);
+
   const avatarResponse = await request('/ritmo-avatares.js');
   assert.equal(avatarResponse.status, 200);
   assert.match(avatarResponse.headers.get('content-security-policy'), /connect-src 'self' blob:/);
@@ -243,6 +265,7 @@ test('convites, painel administrativo, isolamento de perfis, login e recuperaç�
   try {
     assert.equal(check.prepare("SELECT COUNT(*) AS n FROM users WHERE email = 'carla@example.test'").get().n, 0);
     assert.equal(check.prepare('SELECT COUNT(*) AS n FROM profiles WHERE preferences LIKE ?').get('%Carla%').n, 0);
+    assert.equal(check.prepare('SELECT COUNT(*) AS n FROM activity WHERE user_id NOT IN (SELECT id FROM users)').get().n, 0);
   } finally { check.close(); }
   assert.match(await (await request('/?conta=excluida')).text(), /foram excluídos/);
 

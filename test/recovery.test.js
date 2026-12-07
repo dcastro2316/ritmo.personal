@@ -11,7 +11,7 @@ test('solicitação por e-mail evita reenvio e libera nova tentativa após erro 
   const db = openDatabase(directory);
   try {
     const email = 'teste@example.test';
-    db.prepare('INSERT INTO users VALUES (?, ?, ?)').run('test-user', email, 'test-password-record');
+    db.prepare('INSERT INTO users (id, email, password) VALUES (?, ?, ?)').run('test-user', email, 'test-password-record');
     let messages = 0, current;
     const smtp = { SMTP_HOST: 'smtp.example.test', SMTP_PORT: '587', SMTP_FROM: 'ritmo@example.test',
       SMTP_USER: 'ritmo@example.test', SMTP_PASSWORD: 'ficticio' };
