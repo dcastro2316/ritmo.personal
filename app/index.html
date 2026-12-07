@@ -304,6 +304,21 @@ dialog::backdrop{background:rgba(0,0,0,.73)}
 .profile-error{color:#ffdacc}.profile-link{width:100%;text-align:left}.profile-link:hover{color:var(--acid)}
 .profile-link strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:125px}
 .account-link{padding:.5rem .75rem;color:var(--acid);border:1px solid var(--line);border-radius:.6rem;font-weight:700}
+.head-actions{display:flex;align-items:center;gap:.5rem}
+.install-chip{display:inline-flex;align-items:center;gap:.35rem;padding:.45rem .7rem;background:var(--acid);color:#17210e;border:0;border-radius:.6rem;font-weight:750;font-size:.85rem}
+.install-chip svg{width:18px;height:18px}
+.install-chip[hidden],.install-card[hidden],.install-link[hidden]{display:none}
+.install-card{display:none}
+@media(max-width:374px){.mobile-head{padding-inline:12px!important}.mobile-head .brand{font-size:1.45rem!important;gap:6px}.mobile-head .brand-mark{width:30px!important;height:30px!important}.head-actions{gap:.35rem}.install-chip,.account-link{padding:.45rem .55rem;white-space:nowrap;font-size:.82rem}}
+.install-steps{margin:.6rem 0 0;padding-left:1.2rem;line-height:1.6}.install-steps li+li{margin-top:.35rem}
+.install-steps svg{display:inline-block;width:18px;height:18px;vertical-align:-3px}
+@media(max-width:690px){
+  .install-card{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.4rem .8rem;align-items:center;padding:14px 15px;margin-bottom:15px;background:#22291e;border:1px solid #4f633d;border-radius:14px}
+  .install-card .tile{grid-row:span 2}
+  .install-card strong{font-size:1rem}.install-card p{margin:0;color:var(--muted);font-size:.88rem;line-height:1.45}
+  .install-card .actions{grid-column:1/-1;display:flex;gap:.5rem;margin-top:.35rem}
+  .install-card .actions button{flex:1}
+}
 .profile-note{margin:0 0 .8rem}
 .profile-measures p{margin-bottom:.75rem}
 .profile-measures label[hidden]{display:none}
@@ -368,7 +383,7 @@ dialog::backdrop{background:rgba(0,0,0,.73)}
     <div class="sidebar-bottom"><button class="install-link" data-action="install"><span data-icon="download"></span><span>Instalar aplicativo</span></button><a class="profile profile-link" href="#perfil"><span class="avatar" id="profile-initial" aria-hidden="true">R</span><div><strong id="profile-name">Meu perfil</strong><small>Preferências e conta</small></div></a></div>
   </aside>
   <div class="app">
-    <header class="mobile-head"><a class="brand" href="#inicio" aria-label="Ritmo, início"><span class="brand-mark" data-icon="bolt"></span><span>ritmo<span class="brand-dot">.</span></span></a><a class="account-link" href="#perfil">Meu perfil</a></header>
+    <header class="mobile-head"><a class="brand" href="#inicio" aria-label="Ritmo, início"><span class="brand-mark" data-icon="bolt"></span><span>ritmo<span class="brand-dot">.</span></span></a><div class="head-actions"><button type="button" class="install-chip" data-action="install" id="install-chip"><span data-icon="download"></span>Instalar</button><a class="account-link" href="#perfil">Meu perfil</a></div></header>
     <main id="main" tabindex="-1"><p role="status">Carregando seu perfil…</p></main>
   </div>
   <nav id="mobile-nav" aria-label="Menu principal"></nav>
@@ -4274,6 +4289,8 @@ function animate(canvas,id,button) {
 }
 
 const icons = {
+  share:'<path d="M12 3v12"/><path d="m8 7 4-4 4 4"/><path d="M7 10H6a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1h-1"/>',
+  dots:'<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>',
   bolt:'<path d="m13 2-9 12h7l-1 8 10-12h-7l1-8z"/>',
   home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/>',
   dumbbell:'<path d="M6 7H3v10h3zm15 0h-3v10h3zM6 5h3v14H6zm9 0h3v14h-3zM9 12h6"/>',
@@ -4397,7 +4414,7 @@ function mealRows(date,details=false) {
 function dashboard() {
   const plan=workoutFor(activeDate), log=daily(activeDate), count=Object.values(log.meals).filter(Boolean).length;
   return header('Olá, '+profile.name+'!',dayNames[indexOfDay(activeDate)]+' · '+humanDate(activeDate))+
-    screeningBanner('home')+weekBar()+'<div class="hero-grid">'+workoutHero(plan)+routineCard()+'</div><div class="dashboard-grid"><section>'+sectionTitle('Plano de treino','<a href="#treino">Ver treino</a>')+stepList(plan)+'</section><section>'+sectionTitle('Refeições','<span>'+count+' de 4</span>')+mealRows(activeDate)+'</section></div>';
+    installCard()+screeningBanner('home')+weekBar()+'<div class="hero-grid">'+workoutHero(plan)+routineCard()+'</div><div class="dashboard-grid"><section>'+sectionTitle('Plano de treino','<a href="#treino">Ver treino</a>')+stepList(plan)+'</section><section>'+sectionTitle('Refeições','<span>'+count+' de 4</span>')+mealRows(activeDate)+'</section></div>';
 }
 function weekCoverage(date) {
   const start=monday(date), hits={};
@@ -5167,8 +5184,41 @@ async function endOtherSessions(control) {
   } catch { toast('Não foi possível concluir. Confira sua conexão.'); }
   finally { control.disabled=false; }
 }
-function install() {
-  dialog('Adicionar à tela inicial','<p>No iPhone, use Compartilhar e escolha Adicionar à Tela de Início. No Android, abra o menu do Chrome e procure Adicionar à tela inicial.</p>');
+// Install as an app: the browser's own prompt when it offers one (Android/Chrome), otherwise step-by-step instructions.
+let installPrompt = null;
+const INSTALL_DISMISSED = 'ritmo-install-dismissed';
+const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+// iPadOS Safari reports itself as a Mac, so a touch screen on "MacIntel" also counts.
+const isIos = () => !/Android/i.test(navigator.userAgent) && (/iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+function syncInstall() {
+  const chip=document.querySelector('#install-chip');
+  if(chip) chip.hidden=isInstalled();
+  document.querySelector('.install-link')?.toggleAttribute('hidden',isInstalled());
+}
+addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;});
+addEventListener('appinstalled',()=>{installPrompt=null;syncInstall();main.querySelector('.install-card')?.remove();toast('Aplicativo instalado. Abra o Ritmo pela tela inicial.');});
+function installCard() {
+  let dismissed=false;
+  try{dismissed=localStorage.getItem(INSTALL_DISMISSED)==='1';}catch{}
+  if(isInstalled()||dismissed) return '';
+  return '<section class="install-card" aria-label="Instalar o aplicativo"><span class="tile tint">'+icon('download')+'</span><strong>Tenha o Ritmo na tela inicial</strong>'+
+    '<p>Abra o treino com um toque, em tela cheia, como um aplicativo.</p>'+
+    '<div class="actions">'+button('Instalar app','install','download','primary')+button('Agora não','install-dismiss',null,'subtle')+'</div></section>';
+}
+async function install() {
+  if(installPrompt) {
+    const prompt=installPrompt;installPrompt=null;
+    try {
+      await prompt.prompt();
+      const {outcome}=await prompt.userChoice;
+      if(outcome==='accepted') return;
+    } catch {}
+  }
+  const steps=isIos()
+    ? ['Abra este endereço no <b>Safari</b>.','Toque em <b>Compartilhar</b> '+icon('share')+' na barra do navegador.','Role as opções e toque em <b>Adicionar à Tela de Início</b>.','Toque em <b>Adicionar</b>. O Ritmo aparece entre os seus aplicativos.']
+    : ['Abra este endereço no <b>Chrome</b>.','Toque no menu '+icon('dots')+' no canto superior direito.','Toque em <b>Instalar aplicativo</b> ou <b>Adicionar à tela inicial</b>.','Confirme em <b>Instalar</b>. O Ritmo aparece entre os seus aplicativos.'];
+  dialog('Instalar no celular','<p>'+(isIos()?'No iPhone e no iPad:':'No Android:')+'</p><ol class="install-steps">'+steps.map(step=>'<li>'+step+'</li>').join('')+'</ol>'+
+    '<p class="muted">Seus registros continuam neste aparelho e na sua conta. Se pedir login, entre com o mesmo e-mail.</p>');
 }
 function exportData() {
   const file=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
@@ -5220,6 +5270,7 @@ document.addEventListener('click',event=>{
     case 'demo': demo(id);break;
     case 'metric': metric();break;
     case 'install': install();break;
+    case 'install-dismiss': try{localStorage.setItem(INSTALL_DISMISSED,'1');}catch{} control.closest('.install-card')?.remove();toast('Você pode instalar depois pelo botão Instalar, no topo.');break;
     case 'sessions-end': endOtherSessions(control);break;
     case 'close': modal.close();break;
     case 'finish-request': finishDialog();break;
@@ -5409,6 +5460,7 @@ setInterval(tick,300);
 if(!profile)window.history.replaceState(null,'','#perfil');
 syncEnergy();
 render();
+syncInstall();
 
 }
 </script>
