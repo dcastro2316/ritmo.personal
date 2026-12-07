@@ -28,6 +28,8 @@ input{border:1px solid #708064;background:#1d201a;color:#f5f6f0;border-radius:.5
 .secondary-button{background:#283324;color:#e9f4df;border:1px solid #65755c}
 .invite-result{max-width:34rem}.invite-result input{width:100%;box-sizing:border-box}
 .invite-result button{margin-top:.7rem}
+.button-row{display:flex;flex-wrap:wrap;gap:.6rem}
+button:disabled{opacity:.55;cursor:not-allowed}
 button{justify-self:start;min-height:2.85rem;padding:.65rem 1rem;background:#caff69;color:#17210e;border:0;border-radius:.6rem;font:inherit;font-weight:750;cursor:pointer}
 :focus-visible{outline:.15rem solid #caff69;outline-offset:.2rem}
 a{color:#caff69}
@@ -101,19 +103,26 @@ ${passwordFields()}
 </form>${authScript}`);
 }
 
-export function adminPage({ link = '', error = '' } = {}) {
+export function adminPage({ link = '', error = '', sent = '', warning = '', mailEnabled = false } = {}) {
+  const message = sent ? 'Convite enviado para ' + sent + '. O link vale por 72 horas.' : warning || error;
   return shell('Painel do administrador', `
 <h1 id="title">Convites do Ritmo</h1>
-<p>Cada link permite um cadastro e expira em 72 horas. Gere um por pessoa e compartilhe em uma conversa privada.</p>
+<p>Cada link permite um cadastro e expira em 72 horas. Gere um por pessoa e compartilhe em uma conversa privada${mailEnabled ? ' ou envie por e-mail' : ''}.</p>
 <form method="post" action="/admin/convites" id="invite-form">
-<label>E-mail do convidado (opcional)<input name="email" type="email" maxlength="254" autocomplete="off"></label>
+<label>E-mail do convidado (opcional para gerar o link)<input name="email" type="email" maxlength="254" autocomplete="off"></label>
+<div class="button-row">
 <button type="submit">Gerar convite</button>
+${mailEnabled ? '<button type="submit" class="secondary-button" name="send" value="1">Gerar e enviar por e-mail</button>'
+  : '<button type="button" class="secondary-button" disabled aria-describedby="mail-off">Gerar e enviar por e-mail</button>'}
+</div>
+${mailEnabled ? '<p class="note">Para enviar por e-mail, preencha o endereço do convidado. Só essa pessoa poderá usar o convite.</p>'
+  : '<p class="note" id="mail-off">O envio por e-mail precisa do SMTP configurado no servidor (veja o README). Por enquanto, gere o link e copie.</p>'}
 </form>
 <div class="invite-result" id="invite-result"${link ? '' : ' hidden'}>
 <label>Link do convite<input id="invite-link" type="url" value="${escapeHtml(link)}" readonly></label>
 <button type="button" class="secondary-button" id="copy-invite">Copiar link</button>
 </div>
-<p id="invite-status" role="status">${escapeHtml(error)}</p>
+<p id="invite-status" role="status">${escapeHtml(message)}</p>
 <p><a href="/#perfil">Voltar ao Ritmo</a></p>
 <script type="module" src="/admin.js"></script>`);
 }

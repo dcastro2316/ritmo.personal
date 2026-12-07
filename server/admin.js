@@ -1,9 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { hashToken } from './db.js';
-import { isToken } from './recovery.js';
+import { INVITE_HOURS, isToken } from './recovery.js';
 
 const setupMinutes = 60;
-const inviteHours = 72;
 
 export function isAdmin(db, userId) {
   return Boolean(userId && db.prepare('SELECT 1 FROM admins WHERE user_id = ?').get(userId));
@@ -59,7 +58,7 @@ export function createInvitation(db, email, origin, now = Date.now()) {
     db.prepare('DELETE FROM invitations WHERE expires <= ?').run(now);
     if (email) db.prepare('DELETE FROM invitations WHERE email = ?').run(email);
     db.prepare('INSERT INTO invitations VALUES (?, ?, ?)')
-      .run(hashToken(token), email, now + inviteHours * 3_600_000);
+      .run(hashToken(token), email, now + INVITE_HOURS * 3_600_000);
     db.exec('COMMIT');
   } catch (err) {
     db.exec('ROLLBACK');

@@ -153,10 +153,16 @@ test('convites, painel administrativo, isolamento de perfis, login e recuperaç�
   assert.equal((await request(setup)).status, 410);
   assert.equal((await (await getProfile(adminCookie)).json()).admin, true);
   assert.equal((await (await getProfile(secondCookie)).json()).admin, false);
-  assert.match(await (await request('/admin', { headers: { Cookie: adminCookie } })).text(), /Copiar link/);
+  const adminHtml = await (await request('/admin', { headers: { Cookie: adminCookie } })).text();
+  assert.match(adminHtml, /Copiar link/);
+  // Sem SMTP, o envio por e-mail aparece desativado e o servidor recusa o pedido.
+  assert.match(adminHtml, /disabled aria-describedby="mail-off">Gerar e enviar por e-mail/);
 
   const adminHeaders = {...adminOptions, Cookie: adminCookie};
   assert.equal((await submit('/admin/convites', {email:'ruim'}, adminHeaders)).status, 422);
+  const mailOff = await submit('/admin/convites', {email:'alguem@example.test', send:'1'}, adminHeaders);
+  assert.equal(mailOff.status, 503);
+  assert.match((await mailOff.json()).error, /não está configurado/);
   const generated = await submit('/admin/convites', {}, adminHeaders);
   assert.equal(generated.status, 201);
   const unbound = new URL((await generated.json()).link);

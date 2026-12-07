@@ -236,7 +236,7 @@ async function adminInvite(req, res, user) {
   const wantsJson = req.headers.accept?.includes('application/json');
   const respond = (status, data) => wantsJson
     ? json(res, status, data)
-    : write(res, status, adminPage(data));
+    : write(res, status, adminPage({ ...data, mailEnabled: Boolean(sendRecoveryMail) }));
   if (!isAdmin(db, user?.id)) {
     const error = 'Entre com a conta de administrador para gerar convites.';
     return wantsJson ? json(res, 403, { error }) : write(res, 403, loginPage(error));
@@ -250,12 +250,27 @@ async function adminInvite(req, res, user) {
   }
   const body = await readBody(req);
   if (body === null) return respond(413, { error: 'Dados acima do limite.' });
-  const value = new URLSearchParams(body).get('email')?.trim() || '';
+  const fields = new URLSearchParams(body);
+  const value = fields.get('email')?.trim() || '';
   const email = emailAddress(value);
+  const send = fields.get('send') === '1';
   if (value && !email) return respond(422, { error: 'Informe um e-mail válido ou deixe o campo vazio.' });
+  if (send && !sendRecoveryMail) return respond(503, { error: 'O envio por e-mail não está configurado no servidor. Gere o link e copie.' });
+  if (send && !email) return respond(422, { error: 'Informe o e-mail do convidado para enviar o convite.' });
+  if (send && !allowed('invite-mail:' + hashToken(email), 3)) {
+    return respond(429, { error: 'Esse e-mail já recebeu convites demais. Aguarde alguns minutos ou copie o link.' });
+  }
   const link = createInvitation(db, email, origin);
   if (!link) return respond(409, { error: 'Já existe uma conta com esse e-mail.' });
-  return respond(201, { link: link.href });
+  if (!send) return respond(201, { link: link.href });
+  try {
+    await sendRecoveryMail.invite(email, link, user.email);
+    return respond(201, { link: link.href, sent: email });
+  } catch {
+    console.error('Falha ao enviar e-mail de convite do Ritmo.');
+    // The invitation stays valid, so the administrator can still copy and share the link.
+    return respond(201, { link: link.href, warning: 'O convite foi gerado, mas o e-mail não foi enviado. Copie o link e envie de outra forma.' });
+  }
 }
 
 async function perfil(req, res, user) {
@@ -420,7 +435,7 @@ const server = createServer({ requestTimeout: 20_000, headersTimeout: 10_000 }, 
     }
     if (get && url.pathname === '/admin') {
       return isAdmin(db, user?.id)
-        ? write(res, 200, adminPage())
+        ? write(res, 200, adminPage({ mailEnabled: Boolean(sendRecoveryMail) }))
         : write(res, 403, loginPage('Entre com a conta de administrador para gerenciar os convites.'));
     }
     if (req.method === 'POST' && url.pathname === '/admin/convites') return await adminInvite(req, res, user);

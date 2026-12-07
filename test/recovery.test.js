@@ -29,6 +29,16 @@ test('solicitação por e-mail evita reenvio e libera nova tentativa após erro 
       } };
     });
     const origin = 'https://ritmo.example.test';
+    // O convite usa o mesmo transporte, com resposta para quem enviou.
+    const sentMail = [];
+    const mailer = await createRecoveryMailer(smtp, () => ({ async sendMail(mail) { sentMail.push(mail); } }));
+    await mailer.invite('convidado@example.test', new URL('/convite?token=abc', origin), 'admin@example.test');
+    assert.equal(sentMail[0].to.address, 'convidado@example.test');
+    assert.equal(sentMail[0].replyTo.address, 'admin@example.test');
+    assert.equal(sentMail[0].subject, 'Seu convite para o Ritmo Personal');
+    assert.match(sentMail[0].text, /72 horas/);
+    assert.ok(sentMail[0].text.includes(origin + '/convite?token=abc'));
+    assert.equal(sentMail[0].disableUrlAccess, true);
     await sendPasswordReset(db, 'desconhecido@example.test', origin, send);
     assert.equal(messages, 0);
     await assert.rejects(sendPasswordReset(db, email, origin, send), /falha simulada/);

@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { emailAddress, hashToken } from './db.js';
 
 export const RESET_MINUTES = 30;
+export const INVITE_HOURS = 72;
 export const isToken = token => typeof token === 'string' && /^[A-Za-z0-9_-]{43}$/.test(token);
 
 export function issuePasswordReset(db, userId, origin, { replace = false, now = Date.now() } = {}) {
@@ -61,15 +62,26 @@ export async function createRecoveryMailer(env, factory) {
     connectionTimeout: 8_000, greetingTimeout: 8_000, socketTimeout: 12_000,
   });
 
-  return (to, link) => transport.sendMail({
+  const mail = (to, subject, text, replyTo) => transport.sendMail({
     from: { name: 'Ritmo Personal', address: from },
     to: { address: to },
-    subject: 'Redefina sua senha do Ritmo Personal',
-    text: 'Use o link abaixo para criar uma nova senha do Ritmo Personal. Ele é de uso único e expira em ' +
-      RESET_MINUTES + ' minutos.\n\n' + link.href + '\n\nSe você não pediu a redefinição, ignore esta mensagem.',
+    ...(replyTo ? { replyTo: { address: replyTo } } : {}),
+    subject,
+    text,
     disableFileAccess: true,
     disableUrlAccess: true,
   });
+  const reset = (to, link) => mail(to, 'Redefina sua senha do Ritmo Personal',
+    'Use o link abaixo para criar uma nova senha do Ritmo Personal. Ele é de uso único e expira em ' +
+      RESET_MINUTES + ' minutos.\n\n' + link.href + '\n\nSe você não pediu a redefinição, ignore esta mensagem.');
+  // Invitation e-mail. Replies go to the administrator who sent it.
+  reset.invite = (to, link, replyTo) => mail(to, 'Seu convite para o Ritmo Personal',
+    'Olá!\n\nVocê recebeu um convite para criar sua conta no Ritmo Personal, com treinos em casa, ' +
+      'sugestões de refeições e acompanhamento do seu progresso.\n\nCrie sua senha pelo link abaixo. ' +
+      'Ele é de uso único e vale por ' + INVITE_HOURS + ' horas.\n\n' + link.href +
+      '\n\nSe você não esperava este convite, ignore esta mensagem.' +
+      (replyTo ? '\nPara falar com quem enviou o convite, responda este e-mail.' : ''), replyTo);
+  return reset;
 }
 
 export async function sendPasswordReset(db, email, origin, send) {

@@ -2,18 +2,28 @@ const form = document.querySelector('#invite-form');
 const field = document.querySelector('#invite-link');
 const result = document.querySelector('#invite-result');
 const status = document.querySelector('#invite-status');
-const submit = form.querySelector('button[type="submit"]');
+
+const buttons = [...form.querySelectorAll('button[type="submit"]')];
+const email = form.querySelector('input[name="email"]');
 
 form.addEventListener('submit', async event => {
   event.preventDefault();
-  submit.disabled = true;
+  const sending = event.submitter?.name === 'send';
+  if (sending && !email.value.trim()) {
+    status.textContent = 'Informe o e-mail do convidado para enviar o convite.';
+    email.focus();
+    return;
+  }
+  const fields = new FormData(form);
+  if (sending) fields.set('send', '1');
+  buttons.forEach(button => { button.disabled = true; });
   result.hidden = true;
   field.value = '';
   status.textContent = '';
   try {
     const response = await fetch(form.action, {
       method: 'POST',
-      body: new URLSearchParams(new FormData(form)),
+      body: new URLSearchParams(fields),
       headers: { Accept: 'application/json' },
     });
     const data = await response.json();
@@ -23,13 +33,18 @@ form.addEventListener('submit', async event => {
     }
     field.value = data.link;
     result.hidden = false;
+    if (data.sent) {
+      status.textContent = 'Convite enviado para ' + data.sent + '. O link vale por 72 horas.';
+      email.value = '';
+      return;
+    }
     field.focus();
     field.select();
-    status.textContent = 'Convite gerado. O link vale por 72 horas.';
+    status.textContent = data.warning || 'Convite gerado. O link vale por 72 horas.';
   } catch {
     status.textContent = 'Não foi possível gerar o convite. Tente novamente.';
   } finally {
-    submit.disabled = false;
+    buttons.forEach(button => { button.disabled = false; });
   }
 });
 

@@ -30,6 +30,8 @@ docker compose exec app node scripts/admin.mjs
 
 O link de ativação é de uso único e vale por uma hora. Abra-o para escolher o e-mail e a senha da conta administrativa. Depois, entre pelo aplicativo e abra **Meu perfil → Painel de convites**. No painel, clique em **Gerar convite** e **Copiar link**. Se quiser vincular o convite a um e-mail, preencha o campo antes de gerar.
 
+Para enviar o convite por e-mail, preencha o e-mail e clique em **Gerar e enviar por e-mail**. O convite fica vinculado a esse endereço, chega com o link de uso único e as respostas vão para o e-mail do administrador. O botão só funciona com o SMTP configurado (veja **Recuperar uma senha**). Sem SMTP, ele aparece desativado. Se o envio falhar, o link continua válido e aparece no painel para ser copiado. Cada endereço recebe no máximo 3 envios a cada 15 minutos.
+
 Gere um link por participante e compartilhe em mensagem privada. O convite vale por 72 horas e pode ser usado uma vez. Com o e-mail em branco, a pessoa informa o endereço no cadastro. O comando **node scripts/convite.mjs --email pessoa@exemplo.com** continua disponível para uso no terminal.
 
 ## Recuperar uma senha
