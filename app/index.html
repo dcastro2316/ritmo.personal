@@ -102,7 +102,9 @@ main{width:min(100%,1240px);margin:0 auto;padding:38px 42px 58px;outline:none}
 .dashboard-grid{margin-top:24px;display:grid;grid-template-columns:minmax(0,1.38fr) minmax(0,1fr);gap:17px;align-items:start}
 .section-title{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
 .section-title a,.section-title>span{color:var(--muted);font-size:.85rem;text-align:right}
-.section-title a{color:var(--acid);font-weight:700}
+.section-title a{color:var(--acid);font-weight:700;display:inline-flex;align-items:center;min-height:2.75rem;padding:0 .25rem;margin:-.6rem -.25rem}
+/* Enquanto o cartão de instalação está na tela, o atalho do topo seria repetido. */
+body:has(.install-card) #install-chip{display:none}
 .rows{overflow:hidden}
 .row{display:flex;align-items:center;gap:10px;padding:12px 13px;min-height:68px}
 .row + .row,.set-log>div+div{border-top:1px solid var(--line)}
@@ -4844,7 +4846,8 @@ function accountPanel() {
   const passwordField=(name,label,auto)=>'<label>'+label+'<input name="'+name+'" type="password" autocomplete="'+auto+'" minlength="'+(name==='current'?1:12)+'" maxlength="128" required></label>';
   return '<div class="panel padding spaced profile-area"><h2>Conta e privacidade</h2>'+
     '<p class="muted">Na conta ficam o e-mail, a senha protegida, as preferências e as medidas do perfil. O diário, as medidas de acompanhamento e o histórico de sessões ficam só neste navegador. Exporte uma cópia no Histórico.</p>'+
-    '<p class="muted">Peso, altura, cintura e idade são dados pessoais de saúde. Eles servem apenas para montar o seu plano e não são compartilhados com terceiros. Você pode corrigi-los aqui ou apagá-los excluindo a conta.</p>'+
+    '<p class="muted">Peso, altura, cintura, idade e as respostas da triagem de saúde são dados pessoais de saúde. Eles servem para montar o seu plano e não são compartilhados com terceiros. Você pode corrigi-los aqui ou apagá-los excluindo a conta.</p>'+
+    '<p class="muted">O responsável pelo Ritmo vê no painel de administração o seu nome, e-mail, perfil, a situação da triagem (sem as respostas) e os dias e horários em que você usou o app. Ele usa essas informações só para acompanhar o serviço.</p>'+
     (account.admin?'<p class="actions"><a class="secondary" href="/admin">Painel do administrador</a></p>':'')+
     '<details class="account-box"><summary>Alterar senha</summary><form id="password-form" class="profile-form">'+
       passwordField('current','Senha atual','current-password')+passwordField('password','Nova senha','new-password')+passwordField('confirmation','Repita a nova senha','new-password')+

@@ -99,11 +99,11 @@ const numeric = new Set(['num', 'time', 'kg', 'cm', 'status']);
 let data = null;
 let sort = { key: 'lastSeen', dir: -1 };
 
-function text(user, [, key, type]) {
+function text(user, [, key, type], forFile = false) {
   const value = user[key];
-  if (key === 'name') return value || (user.profile ? '' : 'Perfil não preenchido');
+  if (key === 'name') return value || (user.admin ? 'Conta de administração' : user.profile ? '' : 'Perfil não preenchido');
   if (type === 'status') return user.admin ? 'Administração' : value ? 'Usando agora' : '';
-  if (type === 'time') return value ? dateTime.format(value) + (key === 'lastSeen' ? ' · ' + ago(value, data.now) : '') : (key === 'created' ? 'Antes do registro' : 'Sem acesso registrado');
+  if (type === 'time') return value ? dateTime.format(value) + (key === 'lastSeen' && !forFile ? ' · ' + ago(value, data.now) : '') : (key === 'created' ? 'Antes do registro' : 'Sem acesso registrado');
   if (type === 'kg') return kg(value);
   if (type === 'cm') return cm(value);
   if (type === 'day') return showDay(value);
@@ -246,7 +246,7 @@ $('#export-csv').addEventListener('click', () => {
     return /[;"\n\r]/.test(textValue) ? '"' + textValue.replaceAll('"', '""') + '"' : textValue;
   };
   const lines = [COLUMNS.map(column => cell(column[0])).join(';'),
-    ...visibleUsers().map(user => COLUMNS.map(column => cell(text(user, column))).join(';'))];
+    ...visibleUsers().map(user => COLUMNS.map(column => cell(text(user, column, true))).join(';'))];
   const url = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
   const link = Object.assign(document.createElement('a'), { href: url, download: 'ritmo-usuarios-' + dayKey(Date.now()) + '.csv' });
   link.click();
