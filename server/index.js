@@ -36,6 +36,7 @@ const assets = new Map([
   ['vendor/GLTFLoader.js', 'text/javascript; charset=utf-8'],
   ['vendor/THREE-LICENSE.txt', 'text/plain; charset=utf-8'],
   ['hero.webp', 'image/webp'],
+  ['hero-feminino.webp', 'image/webp'],
   ['icon-180.png', 'image/png'],
   ['icon-192.png', 'image/png'],
   ['icon-512.png', 'image/png'],

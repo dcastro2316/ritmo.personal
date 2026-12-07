@@ -225,6 +225,9 @@ test('convites, painel administrativo, isolamento de perfis, login e recuperaç�
   assert.match(etag, /^"[\w-]+"$/);
   assert.equal((await request('/ritmo-avatares.js', { headers: { 'If-None-Match': etag } })).status, 304);
   assert.equal((await request('/auth.js')).status, 200);
+  const femaleHero = await request('/hero-feminino.webp');
+  assert.equal(femaleHero.status, 200);
+  assert.equal(femaleHero.headers.get('content-type'), 'image/webp');
 
   // Cadastro: confirmação diferente é recusada
   const carla = invite('carla@example.test');

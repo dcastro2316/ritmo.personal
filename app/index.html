@@ -66,6 +66,8 @@ main{width:min(100%,1240px);margin:0 auto;padding:38px 42px 58px;outline:none}
 .hero-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(240px,1fr);gap:17px}
 .hero{overflow:hidden;min-height:327px;display:flex;align-items:center;position:relative;isolation:isolate;border-radius:var(--radius);border:1px solid #42483d;background:#22251e}
 .hero::before{content:"";position:absolute;inset:0;z-index:-2;background:#292d26 url('/hero.webp') right 37% center/cover no-repeat}
+/* A atleta está no centro da foto feminina: a camada fica 45% mais larga à direita (o cartão corta o excesso), levando o rosto para longe do texto. */
+:root[data-sex="female"] .hero::before{background-image:url('/hero-feminino.webp');right:-45%;background-position:center 30%}
 .hero::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(14,17,12,.96),rgba(18,22,15,.81) 38%,rgba(17,20,15,.12) 80%),linear-gradient(0deg,rgba(15,18,12,.55),transparent 58%)}
 .hero-content{padding:24px 27px;width:min(100%,460px)}
 .hero-tag{display:inline-flex;align-items:center;gap:7px;border:1px solid #6c8250;background:#242e1e;color:var(--acid);padding:5px 10px;border-radius:100px;font-size:.81rem;font-weight:700;margin-bottom:14px}
@@ -418,6 +420,9 @@ try {
 
 if (account) {
 let profile = account.profile;
+// A foto de destaque acompanha o sexo informado no cadastro.
+const syncHeroPhoto = () => { document.documentElement.dataset.sex = profile?.sex || ''; };
+syncHeroPhoto();
 // Presença: com o app visível, avisa o servidor a cada 30 s (alimenta o "usando agora" do painel do administrador).
 const presence = () => {
   if (document.visibilityState === 'visible') fetch('/api/presenca', { method: 'POST', keepalive: true }).catch(() => {});
@@ -5420,7 +5425,7 @@ document.addEventListener('submit',async event=>{
       if(response.status===401){location.replace('/');return;}
       const result=await response.json();
       if(!response.ok)throw new Error(result.error||'Não foi possível salvar seu perfil.');
-      profile=result.profile;
+      profile=result.profile;syncHeroPhoto();
       syncEnergy(false);
       go('inicio');
       toast('Perfil salvo.');
