@@ -4,7 +4,7 @@ import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { measurementsFor, normalizeProfile } from '../app/personalizacao.js';
+import { measurementsFor, normalizeProfile, screeningFor } from '../app/personalizacao.js';
 import { emailAddress, emailForSession, hashToken, openDatabase } from './db.js';
 import { adminPage, adminSetupPage, invitePage, loginPage, recoveryPage, resetPage } from './pages.js';
 import { createAdmin, createInvitation, hasAdminSetup, isAdmin } from './admin.js';
@@ -281,7 +281,7 @@ async function perfil(req, res, user) {
   }
   catch { return json(res, 400, { error: 'Os dados do perfil são inválidos.' }); }
   if (!profile) {
-    const { error } = measurementsFor(input || {});
+    const error = measurementsFor(input || {}).error || screeningFor(input || {}).error;
     return json(res, 422, { error: error || 'Confira os campos e confirme que você tem 18 anos ou mais.' });
   }
   db.prepare(`INSERT INTO profiles VALUES (?, ?)

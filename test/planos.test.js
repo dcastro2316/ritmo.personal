@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import { CARDIO, CHOICES, DEFAULTS, bmiCategory, energyEstimate, mealIdeas, normalizeProfile, weightSummary, workoutChoice } from '../app/personalizacao.js';
+import { CARDIO, CHOICES, DEFAULTS, PARQ, bmiCategory, energyAdjustment, energyEstimate, mealIdeas, normalizeProfile, screeningFor, screeningStatus, undoEnergyAdjustment, weightSummary, workoutChoice } from '../app/personalizacao.js';
 
 test('perfil adulto e cardápios por preferência e preparo', () => {
   assert.equal(normalizeProfile({ ...DEFAULTS, name: 'Ana' }), null);
@@ -30,6 +30,8 @@ test('perfil adulto e cardápios por preferência e preparo', () => {
   }
 });
 
+const NO = Object.fromEntries(PARQ.map(q => [q.id, false]));
+
 test('todas as combinações respeitam os dias, o equipamento e o tempo selecionados', () => {
   const html = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
   const begin = html.indexOf('const exercise =');
@@ -54,6 +56,12 @@ test('todas as combinações respeitam os dias, o equipamento e o tempo selecion
             for (const option of cardio) assert.ok(used.has({ outdoor: 'walkfree', treadmill: 'walk', bike: 'cycle', elliptical: 'elliptical' }[option]) || Number(days) < cardio.length);
             if (equipment === 'body') {
               assert.ok(week.every(plan => plan.steps.every(step => !context.exercise[step.id].load)));
+            }
+            if (goal === 'routine' && equipment === 'body') {
+              context.profile = { ...context.profile, screening: { answers: { ...NO, heart: true }, pregnant: false, cleared: false, date: '2026-12-01' } };
+              const light = Array.from({ length: 7 }, (_, i) => context.workoutFor(new Date(2026, 11, 7 + i, 12)));
+              assert.ok(light.every(plan => plan.steps.every(step => (step.sets ?? 1) === 1 && (!step.pace || step.pace === 'Leve'))));
+              assert.ok(light.every(plan => context.planMinutes(plan) <= Number(minutes)));
             }
           }
         }
@@ -141,4 +149,96 @@ test('IMC por categoria, cintura, ritmo de perda e estimativa de energia', () =>
   assert.equal(small.target, 1200);
   assert.equal(small.floorApplied, true);
   assert.equal(normalizeProfile({ ...lose, waistCm: '20' }), null);
+});
+
+test('triagem PAR-Q+ valida as respostas e deixa o plano leve quando necessário', () => {
+  const base = { ...DEFAULTS, name: 'Ana', adult: true };
+  const answered = (answers = {}, extra = {}) => ({ ...base, screening: { answers: { ...NO, ...answers }, pregnant: false, cleared: false, date: '2026-12-01', ...extra } });
+  assert.equal(PARQ.length, 7);
+  assert.equal(normalizeProfile(base).screening, undefined);
+  assert.equal(screeningStatus(normalizeProfile(base)).key, 'pending');
+  const clear = normalizeProfile(answered());
+  assert.equal(screeningStatus(clear, '2026-12-06').key, 'clear');
+  assert.deepEqual(normalizeProfile(clear), clear);
+  // Respostas incompletas, data inválida ou futura e campos de outro tipo são recusados.
+  assert.equal(normalizeProfile({ ...base, screening: { answers: { heart: false }, pregnant: false, cleared: false, date: '2026-12-01' } }), null);
+  assert.equal(normalizeProfile(answered({}, { date: '2026-02-30' })), null);
+  assert.equal(normalizeProfile(answered({}, { date: '2999-01-01' })), null);
+  assert.equal(normalizeProfile(answered({ heart: 'sim' })), null);
+  assert.match(screeningFor({ screening: { answers: {} } }).error, /Responda/);
+  // Liberação médica só vale quando há resposta sim.
+  assert.equal(normalizeProfile(answered({}, { cleared: true })).screening.cleared, false);
+  const caution = normalizeProfile(answered({ joints: true }));
+  assert.equal(screeningStatus(caution).key, 'caution');
+  assert.equal(screeningStatus(caution).light, true);
+  assert.equal(workoutChoice({ ...caution, level: 'regular', minutes: '60' }, 0).sets, 1);
+  assert.equal(workoutChoice({ ...caution, level: 'regular', days: '5' }, 1).pace, 'Leve');
+  const cleared = normalizeProfile(answered({ joints: true }, { cleared: true }));
+  assert.equal(screeningStatus(cleared).key, 'cleared');
+  assert.equal(workoutChoice({ ...cleared, level: 'regular', minutes: '60' }, 0).sets, 3);
+  assert.equal(screeningStatus(normalizeProfile(answered({ supervised: true }, { cleared: true }))).key, 'supervised');
+  assert.equal(screeningStatus(clear, '2027-12-02').expired, true);
+  assert.equal(screeningStatus(clear, '2027-11-30').expired, false);
+  // Gestação: sem objetivo de perder peso, plano leve e sem estimativa de energia.
+  const body = { heightCm: '165', initialWeightKg: '70', sex: 'female', age: '30', activity: 'light' };
+  assert.equal(normalizeProfile({ ...answered({}, { pregnant: true }), ...body, goal: 'lose', lossKg: '5' }), null);
+  assert.match(screeningFor({ goal: 'lose', screening: { answers: NO, pregnant: true, cleared: false, date: '2026-12-01' } }).error, /pré-natal/);
+  const pregnant = normalizeProfile({ ...answered({}, { pregnant: true }), ...body });
+  assert.equal(screeningStatus(pregnant).key, 'pregnant');
+  assert.equal(workoutChoice(pregnant, 0).sets, 1);
+  assert.equal(energyEstimate(pregnant), null);
+  assert.notEqual(energyEstimate({ ...pregnant, screening: undefined }), null);
+});
+
+test('ajuste automático das calorias segue a tendência do peso com limites', () => {
+  const lose = normalizeProfile({ ...DEFAULTS, name: 'Ana', adult: true, goal: 'lose', heightCm: '165', initialWeightKg: '80', lossKg: '10',
+    sex: 'female', age: '40', activity: 'sedentary', days: '4', minutes: '60' });
+  const weigh = (start, kgPerWeek, count, every = 7, from = 80) => Array.from({ length: count }, (_, i) => {
+    const d = new Date(Date.UTC(2026, 10, start + i * every));
+    return { date: d.toISOString().slice(0, 10), weight: Math.round((from + kgPerWeek * i * every / 7) * 10) / 10, waist: null };
+  });
+  assert.equal(energyAdjustment({ ...lose, goal: 'routine' }, [], null, '2026-11-01').status, 'off');
+  assert.equal(energyAdjustment({ ...lose, sex: undefined }, [], null, '2026-11-01').status, 'off');
+  // Começa sem ajuste e espera 3 pesagens em 14 dias.
+  const start = energyAdjustment(lose, [], null, '2026-11-01');
+  assert.equal(start.status, 'waiting');
+  assert.deepEqual(start.state, { goal: 'lose', since: '2026-11-01', offset: 0, history: [] });
+  assert.equal(energyAdjustment(lose, weigh(1, -0.1, 2), start.state, '2026-11-08').status, 'waiting');
+  // Perda lenta (0,1 kg por semana) reduz 150 kcal.
+  const slow = energyAdjustment(lose, weigh(1, -0.1, 3), start.state, '2026-11-15');
+  assert.equal(slow.status, 'adjusted');
+  assert.equal(slow.change, -150);
+  assert.equal(slow.target, slow.estimate.target - 150);
+  // Logo depois do ajuste, aguarda novos 14 dias de dados.
+  const after = energyAdjustment(lose, weigh(1, -0.1, 4), slow.state, '2026-11-22');
+  assert.equal(after.status, 'waiting');
+  assert.equal(after.offset, -150);
+  // Ritmo dentro da faixa (0,6 kg por semana) mantém a meta.
+  assert.equal(energyAdjustment(lose, weigh(1, -0.6, 3), start.state, '2026-11-15').status, 'onTrack');
+  // Perda rápida (1,5 kg por semana) aumenta 150 kcal, sem passar da manutenção.
+  const fast = energyAdjustment(lose, weigh(1, -1.5, 3), start.state, '2026-11-15');
+  assert.equal(fast.change, 150);
+  assert.ok(fast.target <= fast.estimate.maintain);
+  // O total não passa de 500 kcal nem do mínimo diário.
+  const capped = energyAdjustment(lose, weigh(1, 0, 3), { ...start.state, offset: -450 }, '2026-11-15');
+  assert.ok(capped.offset >= -500 && capped.target >= 1200);
+  const atLimit = energyAdjustment(lose, weigh(1, 0, 3), { ...start.state, offset: capped.offset }, '2026-11-15');
+  assert.equal(atLimit.status, 'limit');
+  // Desfazer devolve a meta e não repete o mesmo ajuste com os mesmos dados.
+  const undone = undoEnergyAdjustment(slow.state);
+  assert.equal(undone.offset, 0);
+  assert.equal(undone.history.at(-1).undone, true);
+  assert.equal(energyAdjustment(lose, weigh(1, -0.1, 3), undone, '2026-11-15').status, 'waiting');
+  assert.equal(undoEnergyAdjustment(undone), undone);
+  // Mudar o objetivo recomeça o acompanhamento; meta de peso atingida pausa o ajuste.
+  const gain = energyAdjustment({ ...lose, goal: 'gain' }, weigh(1, -0.5, 3), slow.state, '2026-11-15');
+  assert.equal(gain.state.goal, 'gain');
+  assert.equal(gain.offset, 0);
+  assert.equal(energyAdjustment(lose, [{ date: '2026-11-10', weight: 69.5, waist: null }], start.state, '2026-11-15').status, 'reached');
+  // Ganho de massa acima de 0,5% do peso por semana reduz o excedente, sem ficar abaixo da manutenção.
+  const bulk = energyAdjustment({ ...lose, goal: 'gain' }, weigh(1, 1, 3), null, '2026-11-15');
+  assert.equal(bulk.status, 'waiting');
+  const bulkFast = energyAdjustment({ ...lose, goal: 'gain' }, weigh(1, 1, 3), { ...bulk.state, since: '2026-11-01' }, '2026-11-15');
+  assert.equal(bulkFast.change, -150);
+  assert.ok(bulkFast.target >= bulkFast.estimate.maintain);
 });

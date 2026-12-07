@@ -10,7 +10,32 @@ export const SOURCES = {
   energy: 'https://pubmed.ncbi.nlm.nih.gov/2305711/',
   pace: 'https://www.cdc.gov/healthy-weight-growth/losing-weight/index.html',
   waist: 'https://pubmed.ncbi.nlm.nih.gov/22106927/',
+  parq: 'https://eparmedx.com/',
+  adjust: 'https://pubmed.ncbi.nlm.nih.gov/21872751/',
 };
+
+// Health screening based on the general questions of the PAR-Q+ (paraphrased; see eparmedx.com).
+// A "yes" keeps the plan at light intensity until a doctor clears the person. Answers are reviewed every 12 months.
+export const PARQ = [
+  { id: 'heart', text: 'Algum médico já disse que você tem problema no coração ou pressão alta?' },
+  { id: 'chest', text: 'Sente dor no peito em repouso, nas atividades do dia a dia ou ao fazer atividade física?' },
+  { id: 'dizzy', text: 'Nos últimos 12 meses, perdeu o equilíbrio por tontura ou desmaiou?',
+    hint: 'Responda não se a tontura veio só da respiração acelerada durante um exercício intenso.' },
+  { id: 'chronic', text: 'Tem alguma outra doença crônica diagnosticada?', hint: 'Por exemplo, diabetes, asma, doença renal ou câncer.' },
+  { id: 'medication', text: 'Toma remédios receitados para alguma doença crônica?' },
+  { id: 'joints', text: 'Tem, ou teve nos últimos 12 meses, problema em ossos, articulações ou músculos que possa piorar com mais atividade física?',
+    hint: 'Responda não se foi um problema antigo que hoje não limita a sua atividade.' },
+  { id: 'supervised', text: 'Algum médico disse que você só deve fazer atividade física com supervisão médica?' },
+];
+export const SCREENING_DAYS = 365;
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const dayNumber = key => {
+  if (typeof key !== 'string' || !ISO.test(key)) return NaN;
+  const [y, m, d] = key.split('-').map(Number);
+  const time = Date.UTC(y, m - 1, d);
+  return new Date(time).getUTCDate() === d && new Date(time).getUTCMonth() === m - 1 ? time / 86400000 : NaN;
+};
+const todayKey = () => new Date().toISOString().slice(0, 10);
 
 export const CHOICES = {
   goal: {
@@ -138,6 +163,8 @@ const round50 = value => Math.round(value / 50) * 50;
 export function energyEstimate(profile) {
   const { initialWeightKg: kg, heightCm: cm, sex, activity } = profile;
   const age = Number(profile.age);
+  // The equation does not apply to pregnancy or the months after birth: prenatal care sets those needs.
+  if (profile.screening?.pregnant) return null;
   if (!Number.isFinite(kg) || !Number.isFinite(cm) || !Object.hasOwn(BODY.sex, sex ?? '') ||
       !Object.hasOwn(BODY.activity, activity ?? '') || !Number.isInteger(age) || age < 18 || age > 100) return null;
   const resting = 10 * kg + 6.25 * cm - 5 * age + (sex === 'male' ? 5 : -161);
@@ -158,6 +185,103 @@ export function energyEstimate(profile) {
     range: [round50(target * 0.9), round50(target * 1.1)], floorApplied: target === floor && maintain - 500 < floor,
     protein: [Math.round(referenceKg * low), Math.round(referenceKg * high)], referenceKg: roundKg(referenceKg),
   };
+}
+
+// Validates the screening sent by the form. Absent screening is allowed for profiles created before it existed.
+// Automatic calorie adjustment. Equations miss individual needs by about 10%, and the body adapts as weight
+// changes (Hall et al., Lancet 2011), so the target follows the measured weight trend:
+// at least 3 weigh-ins over 14 days, a linear trend, steps of 150 kcal, at most ±500 kcal in total,
+// never below the usual minimum or (when losing) above maintenance, and never twice within 14 days.
+export const ADJUST = { step: 150, cap: 500, days: 14, window: 28, weighIns: 3 };
+
+const trend = points => {
+  const xs = points.map(p => dayNumber(p.date)), ys = points.map(p => p.weight);
+  const mx = xs.reduce((a, b) => a + b, 0) / xs.length, my = ys.reduce((a, b) => a + b, 0) / ys.length;
+  const sxx = xs.reduce((sum, x) => sum + (x - mx) ** 2, 0);
+  return sxx ? xs.reduce((sum, x, i) => sum + (x - mx) * (ys[i] - my), 0) / sxx * 7 : 0;
+};
+
+export function energyAdjustment(profile, metrics, state, today = todayKey()) {
+  const estimate = energyEstimate(profile);
+  const goal = profile?.goal;
+  if (!estimate || !(goal === 'gain' || goal === 'lose' && estimate.target < estimate.maintain)) return { status: 'off' };
+  const current = state && state.goal === goal && Number.isFinite(dayNumber(state.since))
+    ? state : { goal, since: today, offset: 0, history: [] };
+  const floor = profile.sex === 'male' ? 1500 : 1200;
+  const min = Math.max(-ADJUST.cap, (goal === 'lose' ? floor : estimate.maintain) - estimate.target);
+  const max = Math.min(ADJUST.cap, goal === 'lose' ? estimate.maintain - estimate.target : ADJUST.cap);
+  const offset = Math.min(max, Math.max(min, current.offset));
+  const base = { estimate, offset, target: estimate.target + offset, state: current, history: current.history };
+  const sorted = (Array.isArray(metrics) ? metrics : []).filter(m => Number.isFinite(dayNumber(m?.date)) && Number.isFinite(m.weight))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const now = dayNumber(today);
+  const latestKg = sorted.filter(m => dayNumber(m.date) <= now).at(-1)?.weight ?? profile.initialWeightKg;
+  const targetKg = weightSummary(profile)?.targetKg;
+  if (goal === 'lose' && targetKg != null && latestKg <= targetKg) return { ...base, status: 'reached' };
+  const last = current.history.at(-1);
+  const start = Math.max(dayNumber(current.since), last ? dayNumber(last.date) + 1 : -Infinity, now - ADJUST.window);
+  const points = sorted.filter(m => dayNumber(m.date) >= start && dayNumber(m.date) <= now);
+  const span = points.length ? dayNumber(points.at(-1).date) - dayNumber(points[0].date) : 0;
+  if (points.length < ADJUST.weighIns || span < ADJUST.days) {
+    const ready = Math.max(start, points.length ? dayNumber(points[0].date) : now) + ADJUST.days;
+    return { ...base, status: 'waiting', weighIns: points.length, daysLeft: Math.max(0, ready - now) };
+  }
+  const slope = Math.round(trend(points) * 100) / 100;
+  // Expected weekly change: losing 0.5 to 1 kg (never above 1% of weight); gaining 0.25% to 0.5% of weight.
+  const fast = Math.min(1, latestKg * 0.01), slow = Math.min(0.5, fast / 2);
+  const band = goal === 'lose' ? [-fast, -slow] : [latestKg * 0.0025, latestKg * 0.005];
+  const result = { ...base, slope, band: band.map(v => Math.round(v * 100) / 100) };
+  const direction = slope > band[1] ? -1 : slope < band[0] ? 1 : 0;
+  if (!direction) return { ...result, status: 'onTrack' };
+  const next = Math.min(max, Math.max(min, offset + direction * ADJUST.step));
+  if (next === offset) return { ...result, status: 'limit', direction };
+  const entry = { date: today, change: next - offset, slope };
+  const nextState = { ...current, offset: next, history: [...current.history, entry].slice(-12) };
+  return { ...result, status: 'adjusted', change: next - offset, offset: next, target: estimate.target + next, state: nextState, history: nextState.history };
+}
+
+// Undoes the last automatic change. The entry stays (marked as undone) so the same data does not trigger it again.
+export function undoEnergyAdjustment(state) {
+  const last = state?.history?.at(-1);
+  if (!last || last.undone) return state;
+  return { ...state, offset: state.offset - last.change, history: [...state.history.slice(0, -1), { ...last, undone: true }] };
+}
+
+export function screeningFor(input) {
+  const s = input?.screening;
+  if (s == null) return { value: null };
+  const answers = s?.answers;
+  if (typeof s !== 'object' || !answers || typeof answers !== 'object' || PARQ.some(q => typeof answers[q.id] !== 'boolean') ||
+      typeof s.pregnant !== 'boolean' || typeof s.cleared !== 'boolean') {
+    return { error: 'Responda todas as perguntas da triagem de saúde.' };
+  }
+  const day = dayNumber(s.date);
+  if (!Number.isFinite(day) || day < dayNumber('2020-01-01') || day > dayNumber(todayKey()) + 1) {
+    return { error: 'A data da triagem de saúde é inválida. Responda as perguntas novamente.' };
+  }
+  if (s.pregnant && input.goal === 'lose') {
+    return { error: 'Na gestação e até 6 meses após o parto, o app não monta plano para perder peso. Escolha outro objetivo e converse com quem acompanha o seu pré-natal.' };
+  }
+  const any = PARQ.some(q => answers[q.id]);
+  return { value: {
+    answers: Object.fromEntries(PARQ.map(q => [q.id, answers[q.id]])),
+    pregnant: s.pregnant, cleared: any && s.cleared, date: s.date,
+  } };
+}
+
+// pending: never answered · supervised/caution: light plan · pregnant: light plan, no energy targets · cleared/clear: normal plan.
+export function screeningStatus(profile, today) {
+  const s = profile?.screening;
+  if (!s) return { key: 'pending', tone: 'warn', light: false, yes: [], expired: false, pregnant: false };
+  const yes = PARQ.filter(q => s.answers[q.id]).map(q => q.id);
+  const age = today ? dayNumber(today) - dayNumber(s.date) : 0;
+  let key = 'clear', tone = 'ok';
+  if (s.answers.supervised) { key = 'supervised'; tone = 'danger'; }
+  else if (yes.length && !s.cleared) { key = 'caution'; tone = 'alert'; }
+  else if (s.pregnant) { key = 'pregnant'; tone = 'warn'; }
+  else if (yes.length) key = 'cleared';
+  return { key, tone, light: ['supervised', 'caution'].includes(key) || s.pregnant, yes, pregnant: s.pregnant,
+    expired: age > SCREENING_DAYS, date: s.date };
 }
 
 export function normalizeProfile(input) {
@@ -183,7 +307,10 @@ export function normalizeProfile(input) {
     profile.age = age;
   }
   const { values, error } = measurementsFor(input);
-  return error ? null : { ...profile, ...values };
+  if (error) return null;
+  const screening = screeningFor(input);
+  if (screening.error) return null;
+  return { ...profile, ...values, ...(screening.value ? { screening: screening.value } : {}) };
 }
 
 const SCHEDULES = {
@@ -215,13 +342,15 @@ export function workoutChoice(profile, day, lighter = false) {
   const cardio = cardios[0];
   const regular = profile.level === 'regular';
   const gain = profile.goal === 'gain';
+  // A "yes" in the screening (without medical clearance) or pregnancy keeps every session light.
+  const light = screeningStatus(profile).light;
   // With training every day, Sunday stays as light active recovery.
   if (days.length === 7 && scheduled === 6) {
-    return { kind: 'cardio', cardio, cardios, minutes: Math.min(minutes, 30), pace: 'Leve', recovery: true };
+    return { kind: 'cardio', cardio, cardios, minutes: Math.min(minutes, 30), pace: 'Leve', recovery: true, light };
   }
   const strengthDays = strengthSlots(profile, days.length);
   if (!strengthDays.includes(scheduled)) {
-    return { kind: 'cardio', cardio, cardios, minutes, pace: profile.level === 'starter' ? 'Leve a moderado' : 'Moderado' };
+    return { kind: 'cardio', cardio, cardios, minutes, pace: light ? 'Leve' : profile.level === 'starter' ? 'Leve a moderado' : 'Moderado', light };
   }
 
   const a = (strengthDays.indexOf(scheduled) % 2) === 0;
@@ -230,10 +359,10 @@ export function workoutChoice(profile, day, lighter = false) {
     : (a ? ['chairsquat', 'wallpush', 'pronew', 'bridge'] : ['chairsquat', 'wallpush', 'pronew', 'birddog']);
   const extras = ACCESSORIES[profile.equipment === 'dumbbells' ? 'dumbbells' : 'body'][a ? 'a' : 'b'];
   const long = minutes >= 60;
-  const sets = lighter ? 1
+  const sets = lighter || light ? 1
     : !regular || minutes === 15 ? (long ? 2 : 1)
       : (gain || profile.goal === 'strength') && minutes >= 40 || long ? 3 : 2;
-  return { kind: 'strength', cardio, cardios, minutes, ids: main, extra: extras[0], extras, sets, a };
+  return { kind: 'strength', cardio, cardios, minutes, ids: main, extra: extras[0], extras, sets, a, light };
 }
 
 const whole = fruit => ['mamão', 'melão'].includes(fruit) ? ' inteiro' : ' inteira';

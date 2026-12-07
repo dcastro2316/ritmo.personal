@@ -318,6 +318,20 @@ dialog::backdrop{background:rgba(0,0,0,.73)}
 .bmi-ticks{position:relative;height:1rem;font-size:.7rem;color:var(--muted)}.bmi-ticks span{position:absolute;transform:translateX(-50%)}
 .bmi-advice{color:var(--tone)}.waist-line{border-left:3px solid var(--tone);padding-left:.6rem}
 .field-hint{margin-top:.5rem}
+.screen-banner{display:grid;gap:.45rem;padding:.85rem 1rem;margin-bottom:15px;background:#22291e;border:1px solid #3e4a36;border-left:4px solid var(--tone);border-radius:12px;font-size:.93rem;line-height:1.5}
+.screen-banner p{margin:0}.screen-banner strong{color:var(--tone)}.screen-banner a{color:var(--acid);text-decoration:underline;text-underline-offset:.15rem;font-weight:650}
+.parq-list{display:grid;gap:.55rem;margin:.6rem 0}
+.parq-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.4rem 1rem;align-items:center;padding:.7rem .85rem;border:1px solid var(--line);border-radius:12px;background:#1b2018;margin:0}
+.parq-item legend{float:left;width:100%;padding:0;font-size:.95rem;font-weight:600;line-height:1.45}
+.parq-item legend small{display:block;font-weight:500;color:var(--muted,#aab3a0);margin-top:.15rem}
+.parq-item[hidden],.screen-banner[hidden],.profile-form .adult-check[hidden]{display:none}
+.parq-answers{display:flex;gap:.4rem}
+.parq-answers .choice-chip span{min-height:2.5rem;padding:.4rem .9rem}
+.parq-answers input[value=yes]:checked+span{background:#ff9f43;border-color:#ff9f43;color:#2a1600}
+@media (max-width:560px){.parq-item{grid-template-columns:1fr}}
+.adjust-box{margin-top:.9rem;padding:.85rem 1rem;border:1px solid var(--line);border-radius:12px;background:#1b2018}
+.adjust-box h3{font-size:1rem;margin:0 0 .4rem}.adjust-box ul{margin:.5rem 0 0;padding-left:1.1rem}.adjust-box li+li{margin-top:.25rem}
+.adjust-box .actions{margin-top:.7rem}.adjust-box ul+p,.adjust-box p+p{margin-top:.55rem}
 .choice-group legend{font-size:1rem}.choice-group .muted{font-weight:500}
 .choice-chips{display:flex;flex-wrap:wrap;gap:.5rem}
 .choice-chip{position:relative;display:inline-flex}.choice-chip input{position:absolute;opacity:0;width:1px;height:1px}
@@ -364,7 +378,7 @@ dialog::backdrop{background:rgba(0,0,0,.73)}
 <noscript>Ative o JavaScript para usar o Ritmo.</noscript>
 
 <script type="module" nonce="%%RITMO_NONCE%%">
-import { BODY, CARDIO, CHOICES, DEFAULTS, SOURCES, bmiCategory, cardioChoices, energyEstimate, mealIdeas, measurementsFor, weightSummary, workoutChoice } from './personalizacao.js';
+import { ADJUST, BODY, CARDIO, CHOICES, DEFAULTS, PARQ, SOURCES, bmiCategory, cardioChoices, energyAdjustment, energyEstimate, mealIdeas, measurementsFor, screeningFor, screeningStatus, undoEnergyAdjustment, weightSummary, workoutChoice } from './personalizacao.js';
 
 let account;
 try {
@@ -497,7 +511,7 @@ function workoutFor(date) {
     }
   }
   const remaining = minutes - warm - cool - planMinutes({steps:lifts});
-  const pace = profile?.level==='regular'?'Moderado':'Leve a moderado';
+  const pace = choice.light?'Leve':profile?.level==='regular'?'Moderado':'Leve a moderado';
   let cardioBlock = [];
   if (long && remaining >= 5) cardioBlock = [step(second,remaining,'Cardio complementar',pace)];
   else if (!long) {
@@ -4383,7 +4397,7 @@ function mealRows(date,details=false) {
 function dashboard() {
   const plan=workoutFor(activeDate), log=daily(activeDate), count=Object.values(log.meals).filter(Boolean).length;
   return header('Olá, '+profile.name+'!',dayNames[indexOfDay(activeDate)]+' · '+humanDate(activeDate))+
-    weekBar()+'<div class="hero-grid">'+workoutHero(plan)+routineCard()+'</div><div class="dashboard-grid"><section>'+sectionTitle('Plano de treino','<a href="#treino">Ver treino</a>')+stepList(plan)+'</section><section>'+sectionTitle('Refeições','<span>'+count+' de 4</span>')+mealRows(activeDate)+'</section></div>';
+    screeningBanner('home')+weekBar()+'<div class="hero-grid">'+workoutHero(plan)+routineCard()+'</div><div class="dashboard-grid"><section>'+sectionTitle('Plano de treino','<a href="#treino">Ver treino</a>')+stepList(plan)+'</section><section>'+sectionTitle('Refeições','<span>'+count+' de 4</span>')+mealRows(activeDate)+'</section></div>';
 }
 function weekCoverage(date) {
   const start=monday(date), hits={};
@@ -4412,7 +4426,7 @@ function coverageCard() {
 }
 function training() {
   const plan=workoutFor(activeDate);
-  return header('Treino em casa',dayNames[indexOfDay(activeDate)]+' · '+humanDate(activeDate))+weekBar()+workoutHero(plan)+
+  return header('Treino em casa',dayNames[indexOfDay(activeDate)]+' · '+humanDate(activeDate))+screeningBanner('training')+weekBar()+workoutHero(plan)+
     trainingGuide()+'<section class="spaced">'+sectionTitle('Etapas da sessão','<span>'+planMinutes(plan)+' min previstos</span>')+stepList(plan)+'</section>'+(profile.equipment==='dumbbells'?equipmentCard():'')+coverageCard()+exerciseLibrary();
 }
 function exerciseLibrary() {
@@ -4529,7 +4543,8 @@ function trainingGuide() {
     '<p class="muted">A OMS indica de 150 a 300 minutos semanais de atividade aeróbica moderada e fortalecimento em pelo menos dois dias para adultos. Comece pelo que cabe na sua rotina e avance aos poucos. O app propõe uma semana inicial e o movimento que você faz fora dele também conta.</p>'+
     '<p class="muted">Planejamento geral para adultos. Se você tem lesão, sintomas, gestação ou restrição clínica, procure orientação adequada antes de seguir a rotina.</p>'+
     '<p class="source-links"><a href="'+SOURCES.activity+'" target="_blank" rel="noopener">Diretriz da OMS</a> · <a href="'+SOURCES.strength+'" target="_blank" rel="noopener">Posicionamento do ACSM sobre força</a></p>'+
-    '<div class="actions">'+button(lighter?'Encerrar semana leve':'Fazer semana leve',lighter?'deload-end':'deload',null,'subtle')+'</div></section>';
+    (screeningStatus(profile).light?'<p class="muted">Pela triagem de saúde, todas as sessões estão em intensidade leve.</p>':
+    '<div class="actions">'+button(lighter?'Encerrar semana leve':'Fazer semana leve',lighter?'deload-end':'deload',null,'subtle')+'</div>')+'</section>';
 }
 function nutritionGuide() {
   const vegan=profile.diet==='vegan'?'<p class="muted">Na alimentação estritamente vegetal, planeje fontes adequadas de vitamina B12 com orientação profissional.</p><p class="source-links"><a href="https://ods.od.nih.gov/factsheets/VitaminB12-Consumer/" target="_blank" rel="noopener">Vitamina B12 no NIH</a></p>':'';
@@ -4550,14 +4565,20 @@ function nutritionGuide() {
     reference=' · <a href="'+SOURCES.protein+'" target="_blank" rel="noopener">Estudo sobre proteína e treino de força</a>';
   }
   const estimate=energyEstimate(profile);
+  let adjustHtml='';
   if(estimate) {
     estimate.bmiReference=summary?.bmi>=30;
-    objective+='</p>'+energyText(estimate,profile.goal)+'<p class="muted">Use esses números como ponto de partida e ajuste pela evolução do peso a cada 2 a 4 semanas.';
-    reference+=' · <a href="'+SOURCES.energy+'" target="_blank" rel="noopener">Equação de energia</a> · <a href="'+SOURCES.proteinStand+'" target="_blank" rel="noopener">Proteína e exercício</a>';
+    const adjust=energyAdjustment(profile,data.metrics,data.energyAdjust,dateKey());
+    objective+='</p>'+energyText(estimate,profile.goal,adjust)+'<p class="muted">'+(adjust.status==='off'?'Use esses números como ponto de partida e ajuste pela evolução do peso a cada 2 a 4 semanas.':'Use esses números como ponto de partida. O app ajusta a meta pela evolução do seu peso.');
+    adjustHtml=adjustBox(adjust);
+    reference+=' · <a href="'+SOURCES.energy+'" target="_blank" rel="noopener">Equação de energia</a> · <a href="'+SOURCES.proteinStand+'" target="_blank" rel="noopener">Proteína e exercício</a>'+
+      (adjust.status==='off'?'':' · <a href="'+SOURCES.adjust+'" target="_blank" rel="noopener">Adaptação do gasto de energia</a>');
+  } else if(profile.screening?.pregnant) {
+    objective+='</p><p>'+PREGNANCY_ENERGY;
   }
   if(summary?.weeks) objective+='</p><p>No ritmo seguro de 0,5 a 1 kg por semana, a meta leva '+weeksText(summary.weeks)+'.';
   return '<div class="panel padding spaced personal-guide"><h2>Como as sugestões são montadas</h2>'+
-    '<p>'+objective+'</p><p class="muted">'+CHOICES.diet[profile.diet]+' · '+CHOICES.kitchen[profile.kitchen]+'. Use alimentos in natura ou minimamente processados como base e varie frutas, hortaliças, feijões e grãos.</p>'+
+    '<p>'+objective+'</p>'+adjustHtml+'<p class="muted">'+CHOICES.diet[profile.diet]+' · '+CHOICES.kitchen[profile.kitchen]+'. Use alimentos in natura ou minimamente processados como base e varie frutas, hortaliças, feijões e grãos.</p>'+
     '<p class="muted">São sugestões gerais. Peso e IMC sozinhos não definem suas necessidades de energia. Se houver alergia, verifique ingredientes e contato cruzado. Para necessidades clínicas, procure um nutricionista.</p>'+vegan+
     '<p class="source-links"><a href="'+SOURCES.brasil+'" target="_blank" rel="noopener">Guia Alimentar brasileiro</a> · <a href="'+SOURCES.nutrition+'" target="_blank" rel="noopener">Alimentação saudável na OMS</a>'+reference+'</p></div>';
 }
@@ -4587,10 +4608,59 @@ function weeksText(weeks) {
   const months=w=>Math.max(1,Math.round(w/4.35));
   return fast===slow?'cerca de '+fast+' semanas':'de '+fast+' a '+slow+' semanas'+(slow>=8?' (cerca de '+months(fast)+(months(fast)===months(slow)?'':' a '+months(slow))+' meses)':'');
 }
-function energyText(estimate, goal) {
+const signed = value => (value>0?'+':value<0?'−':'')+fmt(Math.abs(value));
+const kgWeek = value => (value>0?'+':value<0?'−':'')+new Intl.NumberFormat('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:2}).format(Math.abs(value))+' kg';
+const PREGNANCY_ENERGY = 'Na gestação e até 6 meses após o parto, a necessidade de energia muda e deve ser definida no pré-natal. Por isso o app não mostra metas de calorias nessa fase.';
+// Banner for the screening status. Returns '' when nothing needs attention.
+function screeningBanner(place) {
+  const status=screeningStatus(profile,dateKey());
+  const link='<a href="#perfil">'+(status.key==='pending'?'Responder no perfil':'Revisar a triagem')+'</a>';
+  const stop='Pare e procure atendimento se sentir dor no peito, falta de ar fora do comum, tontura ou palpitações.';
+  const text={
+    pending:'<strong>Triagem de saúde pendente.</strong> Responda as 7 perguntas da PAR-Q+ no perfil para o app saber se o plano pode seguir na intensidade normal.',
+    caution:'<strong>Plano em intensidade leve.</strong> Você respondeu sim em '+status.yes.length+(status.yes.length>1?' perguntas':' pergunta')+' da triagem. Procure avaliação médica antes de aumentar a intensidade. Até lá, as sessões têm 1 série por exercício e cardio em ritmo leve. '+stop,
+    supervised:'<strong>Atividade física só com supervisão.</strong> Um médico indicou acompanhamento durante a atividade. Use este plano apenas com a supervisão indicada. As sessões ficam em intensidade leve. '+stop,
+    pregnant:'<strong>Gestação ou pós-parto.</strong> O plano fica em intensidade leve e sem metas de calorias. Combine a atividade com quem acompanha o seu pré-natal. '+stop,
+  }[status.key];
+  const expired=status.expired?'<p><strong>Triagem com mais de 12 meses.</strong> Revise as respostas para manter o plano adequado à sua saúde atual.</p>':'';
+  if(!text&&!expired) return place==='training'&&status.key==='cleared'?'<p class="muted">Triagem com liberação médica: siga também as orientações da sua avaliação.</p>':'';
+  return '<section class="screen-banner" data-tone="'+(text?status.tone:'warn')+'" role="status">'+(text?'<p>'+text+'</p>':'')+expired+'<p>'+link+' · <a href="'+SOURCES.parq+'" target="_blank" rel="noopener">Sobre a PAR-Q+</a></p></section>';
+}
+// Runs the automatic calorie adjustment, stores its state and announces a change.
+function syncEnergy(announce=true) {
+  if(!profile) return null;
+  const result=energyAdjustment(profile,data.metrics,data.energyAdjust,dateKey());
+  if(result.status==='off') return result;
+  if(JSON.stringify(result.state)!==JSON.stringify(data.energyAdjust??null)) {
+    data.energyAdjust=result.state;
+    if(save()&&result.status==='adjusted'&&announce) toast('Calorias ajustadas pela evolução do peso: '+signed(result.change)+' kcal. Nova meta: '+fmt(result.target)+' kcal por dia.');
+  }
+  return result;
+}
+function adjustBox(adjust) {
+  if(!adjust||adjust.status==='off') return '';
+  const band=adjust.band?'de '+kgWeek(adjust.band[0])+' a '+kgWeek(adjust.band[1])+' por semana':'';
+  const status={
+    waiting:'Registre o peso pelo menos '+ADJUST.weighIns+' vezes em '+ADJUST.days+' dias, de preferência pela manhã, antes de comer. '+
+      (adjust.weighIns>=ADJUST.weighIns&&adjust.daysLeft?'Próxima avaliação em '+adjust.daysLeft+(adjust.daysLeft>1?' dias.':' dia.'):
+        (adjust.history.length?'Pesagens desde o último ajuste: ':'Pesagens válidas até agora: ')+adjust.weighIns+' de '+ADJUST.weighIns+'.'),
+    onTrack:'Tendência de '+kgWeek(adjust.slope)+' por semana, dentro do esperado ('+band+'). A meta continua a mesma.',
+    adjusted:'Tendência de '+kgWeek(adjust.slope)+' por semana. A meta mudou '+signed(adjust.change)+' kcal.',
+    limit:'Tendência de '+kgWeek(adjust.slope)+' por semana, fora do esperado ('+band+'), mas o ajuste já chegou ao limite de ±'+ADJUST.cap+' kcal ou ao mínimo diário. Procure um nutricionista para rever o plano.',
+    reached:'Você chegou ao peso desejado. Considere mudar o objetivo no perfil para manter o resultado.',
+  }[adjust.status];
+  const history=adjust.history.slice(-3).reverse().map(h=>'<li>'+tinyDate(h.date)+': '+signed(h.change)+' kcal (tendência de '+kgWeek(h.slope)+' por semana)'+(h.undone?' · desfeito':'')+'</li>').join('');
+  const last=adjust.history.at(-1);
+  return '<div class="adjust-box"><h3>Ajuste automático das calorias</h3><p>'+status+'</p>'+
+    (history?'<ul>'+history+'</ul>':'')+
+    '<p class="muted">As equações erram cerca de 10% e o gasto de energia diminui conforme o peso cai. Por isso o app compara a meta com a sua balança: a cada '+ADJUST.days+' dias, com pelo menos '+ADJUST.weighIns+' pesagens, muda a meta em '+ADJUST.step+' kcal quando a tendência sai da faixa esperada, até ±'+ADJUST.cap+' kcal no total.</p>'+
+    '<div class="actions">'+button('Registrar peso','metric','plus','secondary')+(last&&!last.undone?button('Desfazer último ajuste','energy-undo',null,'subtle'):'')+'</div></div>';
+}
+function energyText(estimate, goal, adjust) {
   if(!estimate) return '';
   const aim=goal==='lose'&&!estimate.floorApplied&&estimate.target<estimate.maintain?' com déficit de cerca de 500 kcal':goal==='gain'?' com cerca de 300 kcal a mais':'';
-  return '<p><b>Energia estimada:</b> cerca de '+fmt(estimate.target)+' kcal por dia'+aim+' (faixa de '+fmt(estimate.range[0])+' a '+fmt(estimate.range[1])+'). Manutenção ≈ '+fmt(estimate.maintain)+' kcal.</p>'+
+  const adjusted=adjust&&adjust.offset?'<p><b>Meta ajustada:</b> '+fmt(adjust.target)+' kcal por dia ('+signed(adjust.offset)+' kcal sobre a estimativa inicial de '+fmt(estimate.target)+' kcal, pela evolução do seu peso).</p>':'';
+  return '<p><b>Energia estimada:</b> cerca de '+fmt(estimate.target)+' kcal por dia'+aim+' (faixa de '+fmt(estimate.range[0])+' a '+fmt(estimate.range[1])+'). Manutenção ≈ '+fmt(estimate.maintain)+' kcal.</p>'+adjusted+
     (estimate.floorApplied?'<p class="muted">A estimativa não fica abaixo do mínimo usual para dietas sem acompanhamento. Para metas mais rápidas, procure um nutricionista.</p>':'')+
     '<p><b>Proteína:</b> de '+estimate.protein[0]+' a '+estimate.protein[1]+' g por dia, divididos nas refeições'+
     (estimate.bmiReference?' (calculado sobre '+fmt(estimate.referenceKg)+' kg, o peso de referência para a sua altura)':'')+'.</p>';
@@ -4615,6 +4685,9 @@ function profileInsights(values) {
   if(estimate) {
     estimate.bmiReference=summary.bmi>=30;
     parts.push(energyText(estimate,merged.goal));
+    if(['lose','gain'].includes(merged.goal)) parts.push('<p class="muted">Depois, o app ajusta essa meta pela evolução do seu peso registrada no Progresso.</p>');
+  } else if(values.screening?.pregnant) {
+    parts.push('<p class="muted">'+PREGNANCY_ENERGY+'</p>');
   } else {
     parts.push('<p class="muted">Informe sexo, idade e rotina para ver uma estimativa de energia e proteína.</p>');
   }
@@ -4631,8 +4704,27 @@ function syncProfileForm(form) {
   loss.closest('label').hidden=!lose;
   const cardio=[...form.querySelectorAll('input[name=cardio]')];
   cardio[0].setCustomValidity(cardio.some(box=>box.checked)?'':'Escolha pelo menos uma atividade aeróbica.');
+  const male=fields.namedItem('sex').value==='male';
+  const pregnancy=form.querySelector('#parq-pregnant');
+  pregnancy.hidden=male;
+  pregnancy.querySelectorAll('input').forEach(input=>{input.disabled=male;});
+  const answer=id=>form.querySelector('input[name="parq-'+id+'"]:checked')?.value;
+  const yes=PARQ.filter(q=>answer(q.id)==='yes');
+  const pregnant=!male&&answer('pregnant')==='yes';
+  const cleared=form.querySelector('#parq-cleared');
+  cleared.hidden=!yes.length;
+  cleared.querySelector('input').disabled=!yes.length;
+  const summary=form.querySelector('#parq-summary');
+  const supervised=answer('supervised')==='yes', ok=cleared.querySelector('input').checked;
+  const state=supervised?['danger','Com supervisão médica indicada, o plano fica em intensidade leve. Use-o apenas com o acompanhamento recomendado.']:
+    yes.length&&!ok?['alert','Com '+yes.length+(yes.length>1?' respostas sim':' resposta sim')+', o plano fica em intensidade leve até você passar por avaliação médica.']:
+    pregnant?['warn','Na gestação e no pós-parto, o plano fica em intensidade leve e sem metas de calorias.']:
+    yes.length?['ok','Com a liberação médica, o plano segue a intensidade normal. Siga as orientações da avaliação.']:
+    PARQ.every(q=>answer(q.id)==='no')?['ok','Nenhuma resposta sim: o plano pode seguir a intensidade normal, começando aos poucos.']:null;
+  summary.hidden=!state;
+  if(state){summary.dataset.tone=state[0];summary.textContent=state[1];}
   const preview=form.querySelector('#bmi-preview');
-  const insights=profileInsights({goal,heightCm:height.value,initialWeightKg:weight.value,lossKg:loss.value,waistCm:fields.namedItem('waistCm').value,
+  const insights=profileInsights({screening:{pregnant},goal,heightCm:height.value,initialWeightKg:weight.value,lossKg:loss.value,waistCm:fields.namedItem('waistCm').value,
     sex:fields.namedItem('sex').value,age:fields.namedItem('age').value,activity:fields.namedItem('activity').value,days:fields.namedItem('days').value,minutes:fields.namedItem('minutes').value});
   preview.hidden=!insights;
   if(!insights) {
@@ -4667,12 +4759,36 @@ function profilePage() {
     optional('activity','Rotina fora dos treinos','Prefiro não informar')+'</div></fieldset>'+
     '<div class="bmi-preview" id="bmi-preview" aria-live="polite" hidden></div>'+
     '<p class="muted health-note">As medidas informadas aqui ficam salvas na sua conta. As estimativas são gerais e podem variar cerca de 10%. <span class="source-links"><a href="'+SOURCES.bmi+'" target="_blank" rel="noopener">IMC na OMS</a> · <a href="'+SOURCES.waist+'" target="_blank" rel="noopener">Cintura/altura</a> · <a href="'+SOURCES.energy+'" target="_blank" rel="noopener">Equação de energia</a> · <a href="'+SOURCES.pace+'" target="_blank" rel="noopener">Ritmo de perda de peso</a> · <a href="'+SOURCES.proteinStand+'" target="_blank" rel="noopener">Proteína e exercício</a></span></p></fieldset>'+
+    screeningFieldset(values)+
     '<fieldset><legend>Treino</legend><div class="profile-fields">'+select('level','Experiência')+select('days','Disponibilidade semanal')+select('minutes','Tempo por sessão')+select('equipment','Equipamentos')+'</div></fieldset>'+
     cardio+
     '<fieldset><legend>Alimentação</legend><div class="profile-fields">'+select('diet','Preferência alimentar')+select('kitchen','Tempo de preparo')+'</div></fieldset>'+
     '<label class="adult-check"><input type="checkbox" name="adult" required'+(values.adult?' checked':'')+'>Confirmo que tenho 18 anos ou mais.</label>'+
     '<div class="actions"><button class="primary" type="submit">'+(profile?'Salvar perfil':'Montar meu plano')+'</button></div><p id="profile-error" class="profile-error" role="alert" hidden></p></form></div>'+
     accountPanel();
+}
+function screeningFieldset(values) {
+  const s=values.screening, status=screeningStatus(values,dateKey());
+  const radios=(id,current)=>'<div class="parq-answers">'+[['yes','Sim'],['no','Não']].map(([value,label])=>
+    '<label class="choice-chip"><input type="radio" name="parq-'+id+'" value="'+value+'" required'+(current===(value==='yes')?' checked':'')+'><span>'+label+'</span></label>').join('')+'</div>';
+  const item=(id,text,hint,current,attrs='')=>'<fieldset class="parq-item"'+attrs+'><legend>'+escapeHtml(text)+(hint?'<small>'+escapeHtml(hint)+'</small>':'')+'</legend>'+radios(id,current)+'</fieldset>';
+  return '<fieldset class="choice-group"><legend>Triagem de saúde · PAR-Q+</legend>'+
+    '<p class="muted">Antes de aumentar a atividade física, responda às perguntas gerais da PAR-Q+, questionário internacional de prontidão para atividade física. Revise as respostas a cada 12 meses ou quando sua saúde mudar.</p>'+
+    (status.expired?'<p class="screen-banner" data-tone="warn">Sua triagem é de '+escapeHtml(tinyDate(s.date))+'. Confira as respostas: ao salvar, elas passam a valer por mais 12 meses.</p>':'')+
+    '<div class="parq-list">'+PARQ.map(q=>item(q.id,q.text,q.hint,s?.answers[q.id])).join('')+
+    item('pregnant','Está grávida ou teve bebê nos últimos 6 meses?','',s?.pregnant,' id="parq-pregnant"')+'</div>'+
+    '<label class="adult-check" id="parq-cleared"><input type="checkbox" name="parq-cleared"'+(s?.cleared?' checked':'')+'>Um médico já me avaliou e me liberou para atividade física sem restrições.</label>'+
+    '<p class="screen-banner" id="parq-summary" aria-live="polite" hidden></p>'+
+    '<p class="muted">As respostas ficam salvas na sua conta e servem só para ajustar a intensidade do plano. <span class="source-links"><a href="'+SOURCES.parq+'" target="_blank" rel="noopener">PAR-Q+ e ePARmed-X+</a></span></p></fieldset>';
+}
+// Reads the screening answers from the profile form. Keeps the previous date when nothing changed and it is still valid.
+function readScreening(fields) {
+  const yes=id=>fields.get('parq-'+id)==='yes';
+  const answers=Object.fromEntries(PARQ.map(q=>[q.id,yes(q.id)]));
+  const next={answers,pregnant:yes('pregnant'),cleared:fields.has('parq-cleared')&&PARQ.some(q=>answers[q.id])};
+  const previous=profile?.screening;
+  const same=previous&&JSON.stringify({answers:previous.answers,pregnant:previous.pregnant,cleared:previous.cleared})===JSON.stringify(next);
+  return {...next,date:same&&!screeningStatus(profile,dateKey()).expired?previous.date:dateKey()};
 }
 function accountPanel() {
   const passwordField=(name,label,auto)=>'<label>'+label+'<input name="'+name+'" type="password" autocomplete="'+auto+'" minlength="'+(name==='current'?1:12)+'" maxlength="128" required></label>';
@@ -5069,6 +5185,9 @@ function validBackup(backup) {
   const entries=v=>Array.isArray(v)&&v.length<=16&&v.every(e=>record(e)&&Object.hasOwn(exercise,e.id)&&str(e.title,160)&&typeof e.done==='boolean'&&number(e.seconds,0,7200)&&Array.isArray(e.sets)&&e.sets.length<=10&&e.sets.every(s=>record(s)&&number(s.load,0,300)&&number(s.value,1,600)&&(s.rir===undefined||s.rir===null||Number.isInteger(s.rir)&&s.rir>=0&&s.rir<=5)));
   const pg=backup?.program;
   if(!(pg===undefined||pg===null||record(pg)&&iso(pg.start)&&(pg.deload===undefined||pg.deload===null||iso(pg.deload))))return false;
+  const ea=backup?.energyAdjust;
+  if(!(ea===undefined||ea===null||record(ea)&&['lose','gain'].includes(ea.goal)&&iso(ea.since)&&number(ea.offset,-500,500)&&Array.isArray(ea.history)&&ea.history.length<=12&&
+    ea.history.every(h=>record(h)&&iso(h.date)&&number(h.change,-500,500)&&number(h.slope,-20,20)&&(h.undone===undefined||typeof h.undone==='boolean'))))return false;
   const q=backup?.equipment;
   if(!(q===undefined||q===null||record(q)&&(q.mode==='fixed'&&Array.isArray(q.weights)&&q.weights.length>=1&&q.weights.length<=40&&q.weights.every(w=>number(w,0.1,100))||q.mode==='adjustable'&&number(q.min,0.1,100)&&number(q.max,q.min,100)&&number(q.step,0.25,10)&&(q.max-q.min)/q.step<=400)))return false;
   if(!record(backup)||backup.version!==1||!record(backup.days)||!Array.isArray(backup.metrics)||!Array.isArray(backup.workouts)) return false;
@@ -5124,6 +5243,11 @@ document.addEventListener('click',event=>{
     case 'metric-delete': {
       data.metrics=data.metrics.filter(m=>m.date!==date);const ok=save();modal.close();render();if(ok)toast('Medida excluída.');break;
     }
+    case 'energy-undo': {
+      data.energyAdjust=undoEnergyAdjustment(data.energyAdjust);
+      const ok=save(), adjust=energyAdjustment(profile,data.metrics,data.energyAdjust,dateKey());
+      render();if(ok)toast('Ajuste desfeito. A meta voltou para '+fmt(adjust.target)+' kcal por dia.');break;
+    }
     case 'workout-delete-request': {
       const w=data.workouts.find(item=>item.id===id);if(!w)break;
       confirmDialog('Excluir sessão','A sessão "'+escapeHtml(w.name)+'" de '+escapeHtml(humanDate(fromKey(w.date)))+' será apagada do histórico, com todas as séries e cargas.','Excluir sessão','workout-delete','data-id="'+escapeHtml(w.id)+'"');break;
@@ -5157,7 +5281,7 @@ document.addEventListener('input',event=>{
   if(form?.id==='profile-form'&&['goal','heightCm','initialWeightKg','lossKg','waistCm','age','sex','activity','days','minutes','cardio'].includes(event.target.name))syncProfileForm(form);
 });
 document.addEventListener('change',event=>{
-  if(event.target.form?.id==='profile-form'&&['goal','sex','activity','days','minutes','cardio'].includes(event.target.name))syncProfileForm(event.target.form);
+  if(event.target.form?.id==='profile-form'&&(['goal','sex','activity','days','minutes','cardio'].includes(event.target.name)||event.target.name.startsWith('parq-')))syncProfileForm(event.target.form);
   if(event.target.name==='mode'&&event.target.form?.id==='equipment-form'){
     event.target.form.querySelectorAll('fieldset[data-mode]').forEach(f=>{const off=f.dataset.mode!==event.target.value;f.hidden=off;f.disabled=off;});
     return;
@@ -5180,15 +5304,16 @@ document.addEventListener('submit',async event=>{
     submit.disabled=true;
     error.hidden=true;
     try {
-      const values={...Object.fromEntries(fields),cardio:fields.getAll('cardio'),adult:fields.has('adult')};
+      const values={...Object.fromEntries([...fields].filter(([name])=>!name.startsWith('parq-'))),cardio:fields.getAll('cardio'),adult:fields.has('adult'),screening:readScreening(fields)};
       if(!form.reportValidity())return;
-      const check=measurementsFor(values);
-      if(check.error)throw new Error(check.error);
+      const check=measurementsFor(values).error||screeningFor(values).error;
+      if(check)throw new Error(check);
       const response=await fetch('/api/perfil',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(values)});
       if(response.status===401){location.replace('/');return;}
       const result=await response.json();
       if(!response.ok)throw new Error(result.error||'Não foi possível salvar seu perfil.');
       profile=result.profile;
+      syncEnergy(false);
       go('inicio');
       toast('Perfil salvo.');
     } catch (err) {
@@ -5252,7 +5377,9 @@ document.addEventListener('submit',async event=>{
   if(form.id==='metric-form'){
     const next={date:fields.get('date'),weight:Number(fields.get('weight')),waist:fields.get('waist')?Number(fields.get('waist')):null};
     data.metrics=data.metrics.filter(m=>m.date!==next.date);data.metrics.push(next);
-    const ok=save();modal.close();render();if(ok)toast('Medidas registradas.');return;
+    const ok=save();modal.close();
+    const adjust=ok?syncEnergy(false):null;render();
+    if(ok)toast(adjust?.status==='adjusted'?'Medidas registradas. Calorias ajustadas: '+signed(adjust.change)+' kcal, nova meta de '+fmt(adjust.target)+' kcal por dia.':'Medidas registradas.');return;
   }
   if(form.id==='meal-note'){
     daily(activeDate,true).note=String(fields.get('note')).trim();
@@ -5270,7 +5397,7 @@ document.addEventListener('submit',async event=>{
       if(file.size>5_000_000)throw new Error('size');
       const imported=JSON.parse(await file.text());
       if(!validBackup(imported))throw new Error('invalid');
-      data=imported;const ok=save();modal.close();go('historico');if(ok)toast('Registros restaurados.');
+      data=imported;const ok=save();modal.close();syncEnergy(false);go('historico');if(ok)toast('Registros restaurados.');
     } catch {error.textContent='Escolha um arquivo JSON válido exportado pelo Ritmo, com até 5 MB.';}
   }
 });
@@ -5280,6 +5407,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();re
 addEventListener('pageshow', event=>{if(event.persisted) location.reload();});
 setInterval(tick,300);
 if(!profile)window.history.replaceState(null,'','#perfil');
+syncEnergy();
 render();
 
 }

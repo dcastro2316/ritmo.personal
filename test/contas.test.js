@@ -181,6 +181,14 @@ test('convites, painel administrativo, isolamento de perfis, login e recuperaç�
   assert.equal((await setProfile(secondCookie, lose)).status, 200);
   assert.deepEqual((await (await getProfile(secondCookie)).json()).profile,
     { ...lose, cardio: ['bike'], heightCm: 175, initialWeightKg: 90.5, lossKg: 7.5 });
+  const screening = { answers: { heart: false, chest: false, dizzy: false, chronic: false, medication: true, joints: false, supervised: false },
+    pregnant: false, cleared: false, date: '2026-01-15' };
+  const pregnantLose = await setProfile(secondCookie, { ...lose, screening: { ...screening, pregnant: true } });
+  assert.equal(pregnantLose.status, 422);
+  assert.match((await pregnantLose.json()).error, /pré-natal/);
+  assert.equal((await setProfile(secondCookie, { ...lose, screening: { ...screening, answers: {} } })).status, 422);
+  assert.equal((await setProfile(secondCookie, { ...lose, screening })).status, 200);
+  assert.deepEqual((await (await getProfile(secondCookie)).json()).profile.screening, screening);
 
   const headers = loginPage.headers;
   assert.equal(headers.get('cross-origin-opener-policy'), 'same-origin');
