@@ -4067,7 +4067,7 @@ if (uMuscleMode > 0.01) {
     const musclesEl = box ? box.querySelector('.anim-muscles') : null;
     const loadingEl = box ? box.querySelector('.anim-loading') : null;
 
-    let activeGender = localStorage.getItem('ritmo-3d-gender') === 'female' ? 'female' : 'male';
+    let activeGender = avatarGender();
     let activeStyle  = localStorage.getItem('ritmo-3d-style') === 'anatomical' ? 'anatomical' : 'athlete';
     let disposed = false;
     let modelLoadSeq = 0;
@@ -4116,6 +4116,8 @@ if (uMuscleMode > 0.01) {
         try { localStorage.setItem('ritmo-3d-style', activeStyle); } catch {}
         syncCharacterChips();
         swapToRealModel();
+        // O modelo anatômico existe para mostrar a musculatura: liga Músculos junto.
+        if (activeStyle === 'anatomical' && !showMuscles) setMuscles(true);
       };
     });
 
@@ -4194,15 +4196,17 @@ if (uMuscleMode > 0.01) {
     });
     if (resetBtn) resetBtn.onclick = resetCamera;
 
-    if (muscleBtn) {
-      muscleBtn.onclick = () => {
-        showMuscles = !showMuscles;
-        muscleBtn.classList.toggle('active', showMuscles);
-        muscleBtn.setAttribute('aria-pressed', String(showMuscles));
-        if (musclesEl) musclesEl.classList.toggle('visible', showMuscles);
-        if (!playing) drawFrame();
-      };
+    function setMuscles(on, redraw = true) {
+      showMuscles = on;
+      if (muscleBtn) {
+        muscleBtn.classList.toggle('active', on);
+        muscleBtn.setAttribute('aria-pressed', String(on));
+      }
+      if (musclesEl) musclesEl.classList.toggle('visible', on);
+      if (redraw && !playing) drawFrame();
     }
+    if (muscleBtn) muscleBtn.onclick = () => setMuscles(!showMuscles);
+    if (activeStyle === 'anatomical') setMuscles(true, false);
     if (guideBtn) {
       guideBtn.onclick = () => {
         showGuides = !showGuides;
@@ -5018,8 +5022,13 @@ function alertSound() {
     });
   } catch { /* Audio is optional. */ }
 }
+// Avatar padrão segue o sexo do cadastro; sem cadastro, a última escolha manual.
+function avatarGender() {
+  if (profile?.sex === 'female' || profile?.sex === 'male') return profile.sex;
+  return localStorage.getItem('ritmo-3d-gender') === 'female' ? 'female' : 'male';
+}
 function animationSlot() {
-  const gMode = localStorage.getItem('ritmo-3d-gender') === 'female' ? 'female' : 'male';
+  const gMode = avatarGender();
   const sMode = localStorage.getItem('ritmo-3d-style') === 'anatomical' ? 'anatomical' : 'athlete';
   return '<div class="animation">'+
     '<div class="anim-controls">'+
@@ -5030,7 +5039,7 @@ function animationSlot() {
       '<button class="anim-chip" type="button" data-cam="top">Topo</button>'+
     '</div>'+
     '<div class="anim-toggles" role="group" aria-label="Visualizações 3D">'+
-      '<button class="anim-chip" type="button" data-toggle="muscles" aria-pressed="false">Músculos</button>'+
+      '<button class="anim-chip'+(sMode==='anatomical'?' active':'')+'" type="button" data-toggle="muscles" aria-pressed="'+(sMode==='anatomical')+'">Músculos</button>'+
       '<button class="anim-chip" type="button" data-toggle="guides" aria-pressed="false">Guias</button>'+
     '</div>'+
     '<div class="anim-character" role="group" aria-label="Escolha de atleta 3D">'+
