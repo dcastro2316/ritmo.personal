@@ -174,6 +174,8 @@ tr:last-child td{border-bottom:0}
 .anim-hint{position:absolute;top:44px;right:10px;z-index:2;pointer-events:none;font-size:.66rem;font-weight:600;color:rgba(218,228,214,.55);background:rgba(14,18,15,.46);padding:2px 7px;border-radius:100px}
 .anim-loading{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:3;pointer-events:none;font-size:.78rem;font-weight:680;color:#eff5ea;background:rgba(14,18,15,.82);border:1px solid rgba(202,255,105,.35);padding:7px 14px;border-radius:100px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .anim-loading[hidden]{display:none}
+.animation canvas{transition:opacity .22s ease-out}.animation canvas.anim-pending{opacity:0}
+@media(prefers-reduced-motion:reduce){.animation canvas{transition:none}}
 .anim-footer{position:absolute;inset:auto 0 0;z-index:2;padding:24px 9px 8px;background:linear-gradient(0deg,rgba(12,16,13,.62) 0%,rgba(12,16,13,.18) 70%,transparent 100%);display:grid;gap:6px;pointer-events:none}
 .anim-status{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
 .anim-phase{font-size:.71rem;font-weight:700;color:#eff5ea;background:rgba(24,31,26,.78);border:1px solid rgba(202,255,105,.3);padding:2px 8px;border-radius:100px;letter-spacing:.01em}
@@ -4005,6 +4007,20 @@ if (uMuscleMode > 0.01) {
     const stageObj = createStage(scene, id, preset, mats, disposables);
     let athlete = createAthlete(scene, mats, disposables);
     const guides = createGuides(scene, id, disposables);
+    // The procedural athlete is only a fallback. Keep the viewer hidden until the realistic model is ready,
+    // so the older figure never flashes before it (it is shown only if the model fails or takes too long).
+    athlete.root.visible = false;
+    surface.classList.add('anim-pending');
+    let revealed = false;
+    function reveal(useFallback) {
+      if (revealed || disposed) return;
+      revealed = true;
+      clearTimeout(revealTimer);
+      if (useFallback) athlete.root.visible = true;
+      drawFrame();
+      surface.classList.remove('anim-pending');
+    }
+    const revealTimer = setTimeout(() => reveal(true), 8000);
 
     // Camera orbit + zoom state
     const target = v3(preset.focus);
@@ -4074,10 +4090,12 @@ if (uMuscleMode > 0.01) {
         if (!playing) drawFrame();
         surface.dataset.avatar = gltf.rocketbox ? 'rocketbox' : 'alternate';
         if (loadingEl) loadingEl.hidden = true;
+        reveal(false);
       }).catch(err => {
         console.warn('Modelo 3D indisponível, usando atleta procedural:', err);
         if (disposed || seq !== modelLoadSeq) return;
         if (loadingEl) loadingEl.hidden = true;
+        reveal(true);
       });
     }
     swapToRealModel();
@@ -4257,6 +4275,7 @@ if (uMuscleMode > 0.01) {
 
     return () => {
       disposed = true;
+      clearTimeout(revealTimer);
       cancelAnimationFrame(scheduled);
       if (ro) ro.disconnect();
       surface.removeEventListener('pointerdown', onDown);
