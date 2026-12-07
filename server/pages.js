@@ -9,11 +9,13 @@ function shell(title, content) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#141612">
 <meta name="description" content="Treinos para fazer em casa e ideias de refeições que se ajustam à sua rotina.">
 <link rel="icon" href="/icon-192.png">
 <title>${title} · Ritmo Personal</title>
 <style>
+:root{color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:#141612;color:#f5f6f0;font-family:system-ui,sans-serif}
 main{max-width:64rem;min-height:100svh;margin:auto;padding:clamp(1.1rem,5vw,4rem);display:grid;align-items:center}
@@ -25,6 +27,7 @@ p{max-width:44ch;line-height:1.55;color:#d3d9cb}
 form{max-width:24rem;display:grid;gap:.9rem;margin:1.2rem 0}
 label{display:grid;gap:.36rem;font-weight:600}
 input{border:1px solid #708064;background:#1d201a;color:#f5f6f0;border-radius:.55rem;padding:.7rem;font:inherit}
+input:user-invalid{border-color:#ff8a7a}
 .secondary-button{background:#283324;color:#e9f4df;border:1px solid #65755c}
 .invite-result{max-width:34rem}.invite-result input{width:100%;box-sizing:border-box}
 .invite-result button{margin-top:.7rem}

@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#111310">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="description" content="Treinos em casa e sugestões de refeições adaptados à sua rotina.">
@@ -138,6 +139,7 @@ form>button{justify-self:start}
 form label{display:grid;gap:7px;color:var(--muted);font-size:.91rem;font-weight:650;min-width:0}
 input,textarea,select{border:1px solid #46503e;background:#161a14;color:var(--text);border-radius:10px;padding:10px;min-height:44px;width:100%;min-width:0;font-size:1rem}
 textarea{resize:vertical}
+input:user-invalid,select:user-invalid,textarea:user-invalid{border-color:#ff8a7a}
 select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,#bdc6b4 50%),linear-gradient(135deg,#bdc6b4 50%,transparent 50%);background-size:5px 5px,5px 5px;background-position:calc(100% - 17px) 19px,calc(100% - 12px) 19px;background-repeat:no-repeat;padding-right:27px}
 .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .progress-grid{display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:16px}
@@ -236,7 +238,8 @@ td.actions-cell .tiny+.tiny{margin-left:4px}
 .date-short{display:none}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 dialog{width:min(94vw,560px);max-height:calc(100dvh - 33px);padding:19px;border:1px solid #485640;background:#20241c;color:var(--text);border-radius:20px}
-dialog::backdrop{background:rgba(0,0,0,.73)}
+dialog::backdrop{background:rgba(0,0,0,.73);overflow:hidden;overscroll-behavior:contain}
+dialog:modal{overscroll-behavior:contain}
 .modal-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
 .modal-head h2{font-size:1.45rem}
 .installation h3{margin:14px 0 5px}
@@ -372,8 +375,9 @@ dialog::backdrop{background:rgba(0,0,0,.73)}
 <title>Ritmo Personal · Treino em casa</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icon-180.png">
-<script src="/vendor/three.min.js"></script>
-<script src="/vendor/GLTFLoader.js"></script>
+<!-- Only the exercise demos use the 3D libraries: deferred and low priority so they do not block the first screen. -->
+<script src="/vendor/three.min.js" defer fetchpriority="low"></script>
+<script src="/vendor/GLTFLoader.js" defer fetchpriority="low"></script>
 </head>
 <body>
 <div class="layout">
@@ -4372,7 +4376,7 @@ function weekBar() {
     return '<button class="week-day '+(selected===dateKey(activeDate)?'selected ':'')+(selected===today?'today':'')+'" aria-pressed="'+(selected===dateKey(activeDate))+'" aria-label="'+dayNames[index]+', '+humanDate(date)+(complete?', treino concluído':'')+'" data-action="day" data-date="'+selected+'"><span>'+label+'</span><b>'+date.getDate()+'</b><i class="'+(complete?'day-check':'')+'">'+(complete?icon('check'):'')+'</i></button>';
   }).join('')+'</div></section>';
 }
-const latest = () => [...data.metrics].sort((a,b)=>a.date.localeCompare(b.date)).at(-1);
+const latest = () => data.metrics.toSorted((a,b)=>a.date.localeCompare(b.date)).at(-1);
 const completedFor = date => data.workouts.filter(w=>w.date===dateKey(date)&&w.status==='complete').length;
 function targetCard() {
   const weight=latest()?.weight;
@@ -4467,13 +4471,13 @@ function progress() {
   '<section class="panel padding spaced">'+sectionTitle('Evolução do peso')+
   (data.metrics.length?'<canvas id="weight-chart" role="img" aria-label="Gráfico de peso. Os valores estão na tabela abaixo." height="220"></canvas>':'<p class="empty">Registre seu peso para acompanhar sua evolução.</p>')+
   '</section><section class="spaced">'+sectionTitle('Medidas registradas')+
-  (data.metrics.length?'<div class="panel table-scroll"><table><thead><tr><th>Data</th><th>Peso</th><th>Cintura</th><th><span class="sr-only">Ações</span></th></tr></thead><tbody>'+[...data.metrics].sort((a,b)=>b.date.localeCompare(a.date)).map(m=>{
+  (data.metrics.length?'<div class="panel table-scroll"><table><thead><tr><th>Data</th><th>Peso</th><th>Cintura</th><th><span class="sr-only">Ações</span></th></tr></thead><tbody>'+data.metrics.toSorted((a,b)=>b.date.localeCompare(a.date)).map(m=>{
     const label=escapeHtml(humanDate(fromKey(m.date))), at='data-date="'+escapeHtml(m.date)+'"';
     return '<tr><td><span class="date-long">'+label+'</span><span class="date-short">'+tinyDate(m.date)+'</span></td><td>'+fmt(m.weight)+' kg</td><td>'+(m.waist==null?'—':fmt(m.waist)+' cm')+'</td><td class="actions-cell">'+button('Editar','metric-edit',null,'tiny',at+' aria-label="Editar medida de '+label+'"')+button('Excluir','metric-delete-request',null,'tiny danger',at+' aria-label="Excluir medida de '+label+'"')+'</td></tr>';
   }).join('')+'</tbody></table></div>':'<p class="panel empty">Suas medidas vão aparecer aqui.</p>')+'</section>';
 }
 function historyView() {
-  const workouts=[...data.workouts].sort((a,b)=>b.ended-a.ended);
+  const workouts=data.workouts.toSorted((a,b)=>b.ended-a.ended);
   const meals=Object.entries(data.days).filter(([,v])=>Object.values(v.meals).some(Boolean)||v.water||v.note).sort(([a],[b])=>b.localeCompare(a));
   return header('Histórico','Seus registros')+'<section>'+sectionTitle('Sessões')+
   (workouts.length?'<div class="panel rows">'+workouts.map(w=>'<div class="row"><span class="tile tint">'+icon('dumbbell')+'</span><div class="row-copy"><strong>'+escapeHtml(w.name)+'</strong><span>'+humanDate(fromKey(w.date))+' · '+clock(w.duration)+' · '+(w.status==='complete'?'Concluída':'Parcial')+'</span></div>'+button('Detalhes','workout-history',null,'subtle','data-id="'+escapeHtml(w.id)+'"')+'</div>').join('')+'</div>':'<p class="panel empty">Após salvar um treino, você poderá consultar as séries e cargas aqui.</p>')+
@@ -4484,7 +4488,7 @@ function historyView() {
 function chart() {
   const canvas=document.querySelector('#weight-chart');
   if(!canvas) return;
-  const values=[...data.metrics].sort((a,b)=>a.date.localeCompare(b.date)).slice(-12);
+  const values=data.metrics.toSorted((a,b)=>a.date.localeCompare(b.date)).slice(-12);
   const width=canvas.clientWidth, height=220, ratio=devicePixelRatio||1;
   if(!width) return;
   canvas.width=width*ratio; canvas.height=height*ratio;
@@ -4512,7 +4516,7 @@ const kgWith = w => w ? 'com '+fmt(w)+' kg' : 'sem peso';
 function loadOptions() {
   const q=data.equipment;
   if(!q) return null;
-  if(q.mode==='fixed') return [...q.weights].sort((a,b)=>a-b);
+  if(q.mode==='fixed') return q.weights.toSorted((a,b)=>a-b);
   const out=[];
   for(let w=q.min;w<=q.max+1e-9&&out.length<400;w+=q.step) out.push(Math.round(w*100)/100);
   return out;
@@ -4901,7 +4905,7 @@ function parseLoads(text) {
   return out;
 }
 function previousSet(id,number) {
-  for (const workout of [...data.workouts].sort((a,b)=>b.ended-a.ended)) {
+  for (const workout of data.workouts.toSorted((a,b)=>b.ended-a.ended)) {
     const entry=workout.entries.find(item=>item.id===id&&item.sets[number]);
     if (entry) return entry.sets[number];
   }
@@ -5074,7 +5078,18 @@ function dialog(title,html) {
   if(!modal.open) restoreFocus=document.activeElement;
   if(stopAnimation){stopAnimation();stopAnimation=null;}
   modalContent.innerHTML='<div class="modal-head"><h2 id="modal-title">'+title+'</h2><button data-action="close" class="icon-btn" aria-label="Fechar">'+icon('close')+'</button></div>'+html;
+  // Tapping outside closes informational dialogs; dialogs with a form only close by Esc or the button, so typed data is not lost.
+  modal.setAttribute('closedby',modalContent.querySelector('form')?'closerequest':'any');
   if(!modal.open) modal.showModal();
+}
+// Light-dismiss fallback for browsers without the closedby attribute (Safari).
+if(!('closedBy' in HTMLDialogElement.prototype)) {
+  modal.addEventListener('click',event=>{
+    if(event.target!==modal||modal.getAttribute('closedby')!=='any') return;
+    const rect=modal.getBoundingClientRect();
+    const inside=rect.top<=event.clientY&&event.clientY<=rect.bottom&&rect.left<=event.clientX&&event.clientX<=rect.right;
+    if(!inside) modal.close();
+  });
 }
 modal.addEventListener('close',()=>{
   if(stopAnimation){stopAnimation();stopAnimation=null;}
@@ -5206,6 +5221,11 @@ function installCard() {
     '<div class="actions">'+button('Instalar app','install','download','primary')+button('Agora não','install-dismiss',null,'subtle')+'</div></section>';
 }
 async function install() {
+  // Web Install API (no browser ships it yet): call it straight from the click to keep the user activation.
+  if(typeof Navigator.prototype.install==='function') {
+    try { await navigator.install(); syncInstall(); return; }
+    catch (error) { if(error?.name==='AbortError') return; console.error(error); }
+  }
   if(installPrompt) {
     const prompt=installPrompt;installPrompt=null;
     try {
